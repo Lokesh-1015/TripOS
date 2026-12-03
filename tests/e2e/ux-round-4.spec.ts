@@ -139,3 +139,14 @@ test('a poll can be edited, stopped and deleted by its creator or an admin, and 
   expect((await other.page.request.delete(`/api/trips/${trip.id}/polls/${owners.id}`)).status()).toBe(403);
   for (const u of [owner, member, other]) { expect(u.errors).toEqual([]); await u.context.close(); }
 });
+
+test('the sign-in panel shows real totals from the server, not made-up numbers', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  await page.goto('/login');
+  const stats = await (await page.request.get('/api/stats')).json();
+  await expect(page.getByTestId('auth-live-stats')).toBeVisible();
+  await expect(page.getByTestId('auth-stat-trips').or(page.getByTestId('auth-stat-trip'))).toHaveText(stats.trips.toLocaleString('en-IN'));
+  await expect(page.getByTestId('auth-live-stats')).not.toContainText('lost tickets');
+  await context.close();
+});

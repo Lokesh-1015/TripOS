@@ -21,6 +21,7 @@ import { RatesController } from "./rates/rates.controller.js";
 import { RatesService } from "./rates/rates.service.js";
 import { RealtimeGateway } from "./realtime/realtime.gateway.js";
 import { SocialController } from "./social/social.controller.js";
+import { StatsController } from "./stats/stats.controller.js";
 import { SocialService } from "./social/social.service.js";
 import { ContactController } from "./support/contact.controller.js";
 import { PostsController } from "./posts/posts.controller.js";
@@ -63,6 +64,7 @@ import { InvitesController, TripsController } from "./trips/trips.controller.js"
     PublicTripsController,
     PostsController,
     LeaveController,
+    StatsController,
   ],
   providers: [{ provide: APP_GUARD, useClass: SessionGuard }, { provide: APP_FILTER, useClass: PrismaExceptionFilter }, AccountService, AuthService, EmailCheckService, FileStorage, GoogleAuthService, MailService, PostsService, RatesService, RemindersService, SocialService, TripAccessGuard, RealtimeGateway, TripWriter],
 })

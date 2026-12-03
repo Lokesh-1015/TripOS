@@ -162,6 +162,17 @@ describe("permissions", () => {
   });
 });
 
+describe("public stats", () => {
+  it("shows totals to anyone signed out, and nothing about any one person", async () => {
+    const res = await new Client().req("GET", "/stats");
+    expect(res.status).toBe(200);
+    expect(Object.keys(res.body).sort()).toEqual(["splitInr", "travellers", "trips"]);
+    for (const v of Object.values(res.body)) expect(Number.isInteger(v) && (v as number) >= 0).toBe(true);
+    expect(res.body.trips).toBeGreaterThanOrEqual(1);
+    expect(res.body.travellers).toBeGreaterThanOrEqual(1);
+  });
+});
+
 describe("email invites", () => {
   it("lists the invitee as pending", async () => {
     const email = `invitee-${tag}@example.test`;
