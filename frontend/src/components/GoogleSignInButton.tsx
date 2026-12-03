@@ -69,7 +69,10 @@ export default function GoogleSignInButton({ onSignedIn, text }: { onSignedIn: (
             );
           },
         });
-        google.accounts.id.renderButton(box.current, { type: "standard", theme: "outline", size: "large", shape: "pill", text, logo_alignment: "center", width: box.current.clientWidth || 400 });
+        // The button is drawn while still hidden, so measure the visible column it sits in. Google allows 200 to 400px.
+        const column = box.current.closest("[data-testid='google-signin']")?.parentElement?.clientWidth ?? 400;
+        const width = Math.round(Math.min(400, Math.max(200, column)));
+        google.accounts.id.renderButton(box.current, { type: "standard", theme: "outline", size: "large", shape: "pill", text, logo_alignment: "center", width });
         setReady(true);
       },
       () => setReady(false),
@@ -82,7 +85,7 @@ export default function GoogleSignInButton({ onSignedIn, text }: { onSignedIn: (
   if (!clientId) return null;
   return (
     <div className="mt-7" data-testid="google-signin" hidden={!ready}>
-      <div ref={box} className={working ? "pointer-events-none opacity-60" : undefined} />
+      <div ref={box} className={working ? "max-w-full overflow-hidden pointer-events-none opacity-60" : "max-w-full overflow-hidden"} />
       {working && <p className="mt-2 text-center text-sm text-ink-muted" role="status" data-testid="google-signin-working">Signing you in…</p>}
       {error && <p className="mt-2 text-sm font-medium text-destructive" role="alert" data-testid="google-signin-error">{error}</p>}
       <p className="relative mt-6 text-center text-xs text-ink-muted before:absolute before:inset-x-0 before:top-1/2 before:border-t before:border-line"><span className="relative bg-background px-3">or</span></p>
