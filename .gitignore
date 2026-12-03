@@ -98,3 +98,13 @@ server/uploads/
 
 # Playwright connector output
 .playwright-mcp/
+
+# Marketing videos: never in git (sources, tools, assets and outputs)
+marketing/
+reels/
+.claude/skills/tripos-reel/
+*.mp4
+*.mov
+*.webm
+*.m4a
+*.wav
