@@ -70,17 +70,17 @@ export function ExpensesHub() {
         <Stat label="Total logged" value={logged.text} hint={hint(logged)} testId="hub-expenses-total" />
       </div>
       {[owe, get, logged].some((x) => x.converted) && <p className="mt-2 text-xs text-ink-muted" data-testid="hub-expenses-rates-credit"><RatesCredit /></p>}
-      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[1.2fr_1fr]">
-        <section className="divide-y rounded-2xl border border-line bg-card">
+      <div className="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-[1.2fr_1fr]">
+        <section className="min-w-0 divide-y rounded-2xl border border-line bg-card">
           {rows.map(({ t, spent, bal }) => (
             <Link key={t.id} to={`/app/trips/${t.id}/expenses`} className="flex items-center gap-4 p-4 transition-colors hover:bg-muted/50" data-testid={`hub-expense-trip-${t.id}`}>
-              <img src={t.cover} alt="" className="size-14 rounded-xl object-cover" />
+              <img src={t.cover} alt="" className="size-14 shrink-0 rounded-xl object-cover" />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{t.name}</p>
                 <p className="num text-xs text-ink-muted">{money(spent, t.currency)} spent{t.budget ? ` of ${money(t.budget, t.currency)}` : ""}</p>
                 {t.budget > 0 && <Progress value={(spent / t.budget) * 100} className="mt-2 h-1.5" />}
               </div>
-              <span className={cn("num text-right text-sm font-semibold", bal > 0.009 ? "text-[#1E7B58]" : bal < -0.009 ? "text-[#C2462F]" : "text-ink-muted")}>
+              <span className={cn("num max-w-[7.5rem] shrink-0 text-right text-sm font-semibold", bal > 0.009 ? "text-[#1E7B58]" : bal < -0.009 ? "text-[#C2462F]" : "text-ink-muted")}>
                 {bal > 0.009 ? `+${money(bal, t.currency)}` : bal < -0.009 ? `-${money(-bal, t.currency)}` : t.expenses.length ? "Settled up" : "No expenses yet"}
               </span>
               <ArrowRight className="size-4 text-ink-muted" />

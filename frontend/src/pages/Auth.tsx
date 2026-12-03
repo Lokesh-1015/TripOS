@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Camera, Check, Loader2, Mail, MailCheck, MailX } from "lucide-react";
 import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Avatar, Field, Logo } from "@/components/common";
 import GoogleSignInButton from "@/components/GoogleSignInButton";
 import { IMG, img } from "@/lib/seed";
-import { apiErrorMessage, uploadFile } from "@/lib/api";
+import { apiErrorMessage, apiGet, uploadFile } from "@/lib/api";
 import { actions, getState, peekNext, takeNext, useApp } from "@/lib/store";
 import { CURRENCIES } from "@/lib/format";
 import { useOwnProfile, useSocialActions } from "@/lib/social";
@@ -28,6 +29,38 @@ function useAlreadySignedIn() {
   return signedIn ? (getState().mustConfirmEmail ? "/confirm-email" : getState().onboarded ? peekNext() : "/onboarding") : null;
 }
 
+type PublicStats = { trips: number; travellers: number; splitInr: number };
+
+/** ₹2.7L style: thousands, lakhs and crores, as people say them in India. */
+function shortRupees(n: number) {
+  const short = (v: number, unit: string) => `₹${Number(v.toFixed(1)).toLocaleString("en-IN")}${unit}`;
+  if (n >= 1e7) return short(n / 1e7, "Cr");
+  if (n >= 1e5) return short(n / 1e5, "L");
+  if (n >= 1e3) return short(n / 1e3, "K");
+  return `₹${n.toLocaleString("en-IN")}`;
+}
+
+/** Real totals across TripOS. Nothing shows until they load, so the panel never shows made-up numbers. */
+function LiveStats() {
+  const { data } = useQuery({ queryKey: ["public-stats"], queryFn: () => apiGet<PublicStats>("/stats"), staleTime: 10 * 60 * 1000, retry: 1 });
+  if (!data) return null;
+  const items: [string, string][] = [
+    [data.trips.toLocaleString("en-IN"), data.trips === 1 ? "trip planned" : "trips planned"],
+    [shortRupees(data.splitInr), "split fairly"],
+    [data.travellers.toLocaleString("en-IN"), data.travellers === 1 ? "traveller" : "travellers"],
+  ];
+  return (
+    <div className="mt-6 grid grid-cols-3 gap-3 text-sm" data-testid="auth-live-stats">
+      {items.map(([v, l]) => (
+        <div key={l} className="rounded-xl border border-white/15 bg-white/5 p-3">
+          <p className="num text-lg font-semibold" data-testid={`auth-stat-${l.split(" ")[0]}`}>{v}</p>
+          <p className="text-xs text-[#D2E2DB]">{l}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function AuthLayout({ children, image = IMG.manali, quote }: { children: ReactNode; image?: string; quote: string }) {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1fr_1.05fr]">
@@ -38,14 +71,7 @@ function AuthLayout({ children, image = IMG.manali, quote }: { children: ReactNo
           <Link to="/" aria-label="Back to home"><Logo light /></Link>
           <div className="max-w-md">
             <p className="text-2xl font-semibold leading-snug tracking-tight">“{quote}”</p>
-            <div className="mt-6 grid grid-cols-3 gap-3 text-sm">
-              {[["3", "trips planned"], ["₹2.7L", "split fairly"], ["0", "lost tickets"]].map(([v, l]) => (
-                <div key={l} className="rounded-xl border border-white/15 bg-white/5 p-3">
-                  <p className="num text-lg font-semibold">{v}</p>
-                  <p className="text-xs text-[#D2E2DB]">{l}</p>
-                </div>
-              ))}
-            </div>
+            <LiveStats />
           </div>
         </div>
       </div>

@@ -27,7 +27,8 @@ function storedRates(): ExchangeRates | undefined {
 }
 
 /** Today's rates, or a past date's if one is given. */
-export function useExchangeRates(date?: string) {
+/** `enabled: false` skips the request, for pages that only need rates when amounts are in another currency. */
+export function useExchangeRates(date?: string, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["exchange-rates", date ?? "latest"],
     queryFn: async () => {
@@ -45,6 +46,7 @@ export function useExchangeRates(date?: string) {
     // A past day's rates never change.
     staleTime: date ? Infinity : FRESH_MS,
     retry: 1,
+    enabled,
   });
 }
 

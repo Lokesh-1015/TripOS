@@ -1,13 +1,14 @@
 import JoinRequestsPanel from "./JoinRequestsPanel";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Check, Lock, Plus, Trash2, Unlock, Users, Vote } from "lucide-react";
+import { ArrowRight, Check, Lock, MoreHorizontal, Pencil, Plus, Trash2, Unlock, Users, Vote } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Avatar, AvatarStack, EmptyState, Field, Progress, Stat } from "@/components/common";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Avatar, AvatarStack, ConfirmDialog, EmptyState, Field, Progress, Stat } from "@/components/common";
 import { useTripAccess } from "@/lib/access";
 import { actions, saved, useApp } from "@/lib/store";
 import { ago, fmtDate, money, todayISO, totalSpent, tripDays, tripStatus, uid } from "@/lib/format";
@@ -31,24 +32,32 @@ export function PollCard({ trip, poll, compact = false }: { trip: Trip; poll: Po
     actions.vote(trip.id, poll.id, optionId);
     saved(had?.id === optionId ? "Vote removed" : had ? "Vote changed" : "Vote cast");
   };
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const toggleClosed = () => {
+    actions.upsert(trip.id, "polls", { ...poll, closed: !poll.closed }, { text: `${poll.closed ? "reopened" : "closed"} the poll “${poll.question}”`, kind: "vote" });
+    saved(poll.closed ? "Voting reopened" : "Voting stopped");
+  };
   return (
-    <div className="rounded-2xl border border-line bg-card p-4 sm:p-5" data-testid={`poll-card-${poll.id}`}>
+    <div className="min-w-0 rounded-2xl border border-line bg-card p-4 sm:p-5" data-testid={`poll-card-${poll.id}`}>
       <div className="flex items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-sage-ink">{POLL_LABEL[poll.category]} poll {poll.closed && "· closed"}</p>
-          <h3 className="mt-1 font-semibold">{poll.question}</h3>
+          <h3 className="mt-1 break-words font-semibold" data-testid={`poll-question-${poll.id}`}>{poll.question}</h3>
           <p className="mt-0.5 text-xs text-ink-muted">{voters} of {trip.members.length} voted · by {people[poll.createdBy]?.name.split(" ")[0] ?? "someone"} {ago(poll.createdAt)}</p>
         </div>
         {!compact && access.canModerate(poll.createdBy) && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => { actions.upsert(trip.id, "polls", { ...poll, closed: !poll.closed }, { text: `${poll.closed ? "reopened" : "closed"} the poll “${poll.question}”`, kind: "vote" }); saved(poll.closed ? "Poll reopened" : "Poll closed"); }}
-            aria-label={poll.closed ? "Reopen poll" : "Close poll"}
-            data-testid={`poll-toggle-close-${poll.id}`}
-          >
-            {poll.closed ? <Unlock className="size-4" /> : <Lock className="size-4" />}
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-muted hover:text-ink" aria-label="Poll options" data-testid={`poll-menu-${poll.id}`}>
+              <MoreHorizontal className="size-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem onClick={() => setEditing(true)} data-testid={`poll-edit-${poll.id}`}><Pencil /> Edit poll</DropdownMenuItem>
+              <DropdownMenuItem onClick={toggleClosed} data-testid={`poll-toggle-close-${poll.id}`}>{poll.closed ? <><Unlock /> Reopen voting</> : <><Lock /> Stop voting</>}</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)} data-testid={`poll-delete-${poll.id}`}><Trash2 /> Delete poll</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
       <Progress value={(voters / Math.max(1, trip.members.length)) * 100} className="mt-3 h-1" tone="coral" />
@@ -83,52 +92,95 @@ export function PollCard({ trip, poll, compact = false }: { trip: Trip; poll: Po
           );
         })}
       </div>
+      {!compact && access.canModerate(poll.createdBy) && (
+        <>
+          <PollDialog trip={trip} poll={poll} open={editing} onOpenChange={setEditing} />
+          <ConfirmDialog
+            open={deleting}
+            onOpenChange={setDeleting}
+            title={`Delete “${poll.question}”?`}
+            body="The poll and everyone's votes will be removed for the whole trip. This can't be undone."
+            confirmLabel="Delete poll"
+            onConfirm={() => { actions.remove(trip.id, "polls", poll.id, { text: `deleted the poll “${poll.question}”`, kind: "vote" }); saved("Poll deleted"); }}
+          />
+        </>
+      )}
     </div>
   );
 }
 
-export function NewPollDialog({ trip, open, onOpenChange, onCreated }: { trip: Trip; open: boolean; onOpenChange: (o: boolean) => void; onCreated?: (p: Poll) => void }) {
+/** Starting a poll uses this dialog without a poll; editing one passes it. */
+export function NewPollDialog(props: { trip: Trip; open: boolean; onOpenChange: (o: boolean) => void; onCreated?: (p: Poll) => void }) {
+  return <PollDialog {...props} />;
+}
+
+type DraftOption = { id?: string; label: string };
+
+export function PollDialog({ trip, poll, open, onOpenChange, onCreated }: { trip: Trip; poll?: Poll; open: boolean; onOpenChange: (o: boolean) => void; onCreated?: (p: Poll) => void }) {
   const me = useApp((s) => s.user.id);
-  const [q, setQ] = useState("");
-  const [cat, setCat] = useState<PollCategory>("activity");
-  const [opts, setOpts] = useState(["", ""]);
+  const editing = !!poll;
+  const blank = (): DraftOption[] => [{ label: "" }, { label: "" }];
+  const [q, setQ] = useState(poll?.question ?? "");
+  const [cat, setCat] = useState<PollCategory>(poll?.category ?? "activity");
+  const [opts, setOpts] = useState<DraftOption[]>(poll ? poll.options.map((o) => ({ id: o.id, label: o.label })) : blank());
   const [err, setErr] = useState<string>();
-  const create = () => {
-    const clean = opts.map((o) => o.trim()).filter(Boolean);
+  // Editing starts from the poll as it is now, each time the dialog opens.
+  useEffect(() => {
+    if (!open || !poll) return;
+    setQ(poll.question);
+    setCat(poll.category);
+    setOpts(poll.options.map((o) => ({ id: o.id, label: o.label })));
+    setErr(undefined);
+  }, [open, poll]);
+  const dropped = poll ? poll.options.filter((o) => o.votes.length > 0 && !opts.some((d) => d.id === o.id)) : [];
+  const submit = () => {
+    const clean = opts.map((o) => ({ ...o, label: o.label.trim() })).filter((o) => o.label);
     if (q.trim().length < 3) return setErr("Add a question");
     if (clean.length < 2) return setErr("Add at least two options");
-    const poll: Poll = { id: uid("poll"), question: q.trim(), category: cat, createdBy: me, createdAt: new Date().toISOString(), closed: false, options: clean.map((label) => ({ id: uid("o"), label, votes: [] })) };
-    actions.upsert(trip.id, "polls", poll, { text: `started a poll “${poll.question}”`, kind: "vote" }, true);
-    onCreated?.(poll);
+    if (poll) {
+      const options = clean.map((d) => {
+        const old = d.id ? poll.options.find((o) => o.id === d.id) : undefined;
+        return old ? { ...old, label: d.label } : { id: uid("o"), label: d.label, votes: [] };
+      });
+      actions.upsert(trip.id, "polls", { ...poll, question: q.trim(), category: cat, options }, { text: `edited the poll “${q.trim()}”`, kind: "vote" });
+      saved("Poll updated");
+      onOpenChange(false);
+      return;
+    }
+    const created: Poll = { id: uid("poll"), question: q.trim(), category: cat, createdBy: me, createdAt: new Date().toISOString(), closed: false, options: clean.map((o) => ({ id: uid("o"), label: o.label, votes: [] })) };
+    actions.upsert(trip.id, "polls", created, { text: `started a poll “${created.question}”`, kind: "vote" }, true);
+    onCreated?.(created);
     saved("Poll created");
-    setQ(""); setOpts(["", ""]); setErr(undefined);
+    setQ(""); setOpts(blank()); setErr(undefined);
     onOpenChange(false);
   };
+  const prefix = editing ? "edit-poll" : "new-poll";
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="new-poll-dialog">
-        <DialogHeader><DialogTitle>Start a group decision</DialogTitle></DialogHeader>
+      <DialogContent data-testid={`${prefix}-dialog`}>
+        <DialogHeader><DialogTitle>{editing ? "Edit poll" : "Start a group decision"}</DialogTitle></DialogHeader>
         <div className="grid gap-4">
-          <Field label="Question" htmlFor="poll-q" error={err}><Input id="poll-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Which hotel should we book?" data-testid="new-poll-question-input" /></Field>
+          <Field label="Question" htmlFor={`${prefix}-q`} error={err}><Input id={`${prefix}-q`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Which hotel should we book?" data-testid={`${prefix}-question-input`} /></Field>
           <Field label="Type">
             <Select value={cat} onValueChange={(v) => setCat(v as PollCategory)}>
-              <SelectTrigger className="w-full" data-testid="new-poll-category-select"><SelectValue>{(v) => POLL_LABEL[v as PollCategory]}</SelectValue></SelectTrigger>
+              <SelectTrigger className="w-full" data-testid={`${prefix}-category-select`}><SelectValue>{(v) => POLL_LABEL[v as PollCategory]}</SelectValue></SelectTrigger>
               <SelectContent>{Object.entries(POLL_LABEL).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
             </Select>
           </Field>
           <div className="grid gap-2">
             {opts.map((o, i) => (
-              <div key={i} className="flex gap-2">
-                <Input value={o} onChange={(e) => setOpts(opts.map((x, j) => (j === i ? e.target.value : x)))} placeholder={`Option ${i + 1}`} data-testid={`new-poll-option-input-${i}`} />
-                {opts.length > 2 && <Button variant="ghost" size="icon" onClick={() => setOpts(opts.filter((_, j) => j !== i))} aria-label="Remove option"><Trash2 className="size-4" /></Button>}
+              <div key={o.id ?? `new-${i}`} className="flex gap-2">
+                <Input value={o.label} onChange={(e) => setOpts(opts.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} placeholder={`Option ${i + 1}`} data-testid={`${prefix}-option-input-${i}`} />
+                {opts.length > 2 && <Button variant="ghost" size="icon" onClick={() => setOpts(opts.filter((_, j) => j !== i))} aria-label={`Remove option ${i + 1}`} data-testid={`${prefix}-remove-option-${i}`}><Trash2 className="size-4" /></Button>}
               </div>
             ))}
-            {opts.length < 6 && <Button variant="outline" size="sm" className="w-fit" onClick={() => setOpts([...opts, ""])} data-testid="new-poll-add-option-button"><Plus className="size-3.5" /> Add option</Button>}
+            {opts.length < 6 && <Button variant="outline" size="sm" className="w-fit" onClick={() => setOpts([...opts, { label: "" }])} data-testid={`${prefix}-add-option-button`}><Plus className="size-3.5" /> Add option</Button>}
+            {dropped.length > 0 && <p className="text-xs text-[#8A3B22]" data-testid="edit-poll-dropped-note">Removing {dropped.length === 1 ? "an option" : "options"} also removes the votes on {dropped.length === 1 ? "it" : "them"}.</p>}
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={create} data-testid="new-poll-create-button">Create poll</Button>
+          <Button onClick={submit} data-testid={editing ? "edit-poll-save-button" : "new-poll-create-button"}>{editing ? "Save changes" : "Create poll"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -147,8 +199,8 @@ export default function OverviewTab({ trip, onManageMembers, onInvite }: { trip:
   const base = `/app/trips/${trip.id}`;
 
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[1.6fr_1fr]">
-      <div className="grid content-start gap-6">
+    <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[1.6fr_1fr]">
+      <div className="grid min-w-0 grid-cols-1 content-start gap-6">
         <GettingStarted trip={trip} onInvite={onInvite ?? onManageMembers} />
         {access.canAdmin && !!trip.leaveRequests?.length && (
           <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-coral bg-coral-soft p-4 text-sm text-[#8A3B22]" data-testid="leave-requests-notice">
@@ -158,11 +210,12 @@ export default function OverviewTab({ trip, onManageMembers, onInvite }: { trip:
         )}
         {access.canAdmin && trip.visibility === "public" && <JoinRequestsPanel trip={trip} />}
         {trip.description && <p className="text-[15px] leading-relaxed text-ink-muted" data-testid="trip-description">{trip.description}</p>}
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Stat label="Trip length" value={`${tripDays(trip)} days`} hint={`${trip.activities.length} activities planned`} testId="overview-stat-length" />
-          <Stat label="Spent so far" value={money(spent, trip.currency)} hint={trip.budget ? `of ${money(trip.budget, trip.currency)} budget` : "No budget set"} testId="overview-stat-spent" />
-          <Stat label="Open tasks" value={openTasks.length} hint={`${trip.tasks.filter((t) => t.done).length} done`} testId="overview-stat-tasks" />
-          <Stat label="Packed" value={`${Math.round((trip.packing.filter((p) => p.packed).length / Math.max(1, trip.packing.length)) * 100)}%`} hint={`${trip.packing.length} items`} testId="overview-stat-packed" />
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="overview-stats">
+          {/* Each number opens its own tab for the details. */}
+          <Link to={`${base}/itinerary`} className="min-w-0 rounded-2xl transition-transform hover:-translate-y-0.5" data-testid="overview-stat-length-link"><Stat label="Trip length" value={`${tripDays(trip)} days`} hint={`${trip.activities.length} activities planned`} testId="overview-stat-length" /></Link>
+          <Link to={`${base}/expenses`} className="min-w-0 rounded-2xl transition-transform hover:-translate-y-0.5" data-testid="overview-stat-spent-link"><Stat label="Spent so far" value={money(spent, trip.currency)} hint={trip.budget ? `of ${money(trip.budget, trip.currency)} budget` : "No budget set"} testId="overview-stat-spent" /></Link>
+          <Link to={`${base}/tasks`} className="min-w-0 rounded-2xl transition-transform hover:-translate-y-0.5" data-testid="overview-stat-tasks-link"><Stat label="Open tasks" value={openTasks.length} hint={`${trip.tasks.filter((t) => t.done).length} done`} testId="overview-stat-tasks" /></Link>
+          <Link to={`${base}/packing`} className="min-w-0 rounded-2xl transition-transform hover:-translate-y-0.5" data-testid="overview-stat-packed-link"><Stat label="Packed" value={`${Math.round((trip.packing.filter((p) => p.packed).length / Math.max(1, trip.packing.length)) * 100)}%`} hint={`${trip.packing.length} items`} testId="overview-stat-packed" /></Link>
         </div>
         {(status === "completed" || status === "archived") && (
           <Link to={`${base}/replay`} className="group flex items-center gap-4 overflow-hidden rounded-2xl border border-coral/30 bg-coral-soft p-4 transition-colors hover:bg-[#ffe6dc]" data-testid="overview-replay-banner">
@@ -206,7 +259,7 @@ export default function OverviewTab({ trip, onManageMembers, onInvite }: { trip:
           <h2 className="border-b px-5 py-4 text-base font-semibold">Activity</h2>
           <ul className="grid gap-4 p-5">
             {trip.events.length === 0 && <li className="text-sm text-ink-muted">Nothing yet.</li>}
-            {tidyEvents(trip.events, (id) => people[id]?.name, me).slice(0, 8).map((e) => (
+            {tidyEvents(trip.events, (id) => people[id]?.name, me).slice(0, 5).map((e) => (
               <li key={e.id} className="flex gap-3">
                 <Avatar person={people[e.actorId]} size={26} ring={false} />
                 <p className="text-[13px] leading-snug"><b className="font-semibold">{e.actorId === me ? "You" : people[e.actorId]?.name.split(" ")[0] ?? "Someone"}</b> {e.text}<span className="block text-xs text-ink-muted">{ago(e.at)}</span></p>
@@ -216,7 +269,7 @@ export default function OverviewTab({ trip, onManageMembers, onInvite }: { trip:
         </section>
       </div>
 
-      <div className="grid content-start gap-6">
+      <div className="grid min-w-0 grid-cols-1 content-start gap-6">
         <section className="rounded-2xl border border-line bg-card" data-testid="overview-members">
           <div className="flex items-center justify-between border-b px-5 py-4">
             <h2 className="flex items-center gap-2 text-base font-semibold"><Users className="size-4 text-sage-ink" /> Members <span className="num text-ink-muted">{trip.members.length}</span></h2>

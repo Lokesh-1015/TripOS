@@ -232,7 +232,7 @@ export default function Settings() {
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Settings" subtitle="Manage your profile, notifications and privacy." />
       <Tabs defaultValue="profile">
-        <TabsList className="mb-6" variant="line">
+        <TabsList className="no-scrollbar mb-6 max-w-full justify-start overflow-x-auto" variant="line">
           <TabsTrigger value="profile" data-testid="settings-tab-profile">Profile</TabsTrigger>
           <TabsTrigger value="notifications" data-testid="settings-tab-notifications">Notifications</TabsTrigger>
           <TabsTrigger value="privacy" data-testid="settings-tab-privacy">Privacy</TabsTrigger>
