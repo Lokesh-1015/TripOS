@@ -2,11 +2,11 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Compass, FileText, Images, ListTodo, Plus, Receipt } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { buttonVariants, Button } from "@/components/ui/button";
-import { Avatar, AvatarStack, EmptyState, Progress, StatusBadge } from "@/components/common";
+import { Avatar, AvatarStack, BudgetBar, EmptyState, StatusBadge } from "@/components/common";
 import { TripCard } from "@/components/TripCard";
 import { Invitations } from "@/components/Invitations";
 import { useApp } from "@/lib/store";
-import { ago, balances, daysUntil, fmtDate, fmtRange, money, todayISO, totalSpent, tripStatus } from "@/lib/format";
+import { ago, balances, daysUntil, fmtDate, fmtRange, moneyWhole, todayIndex, todayISO, totalSpent, tripDays, tripStatus } from "@/lib/format";
 import { sumAcross, useExchangeRates } from "@/lib/rates";
 import { cn } from "@/lib/utils";
 import { tidyEvents } from "@/lib/activity";
@@ -23,6 +23,7 @@ export default function Dashboard() {
 
   // Home is a summary: each area shows its headline and links to its own page for the details.
   const myOpen = active.flatMap((t) => t.tasks.filter((k) => k.assignee === user.id && !k.done));
+  const myTaskCount = active.reduce((n, t) => n + t.tasks.filter((k) => k.assignee === user.id).length, 0);
   const overdue = myOpen.filter((k) => k.due && k.due < today).length;
   const nextDue = [...myOpen].filter((k) => k.due && k.due >= today).sort((a, b) => a.due.localeCompare(b.due))[0];
   const expenseCount = active.reduce((n, t) => n + t.expenses.length, 0);
@@ -52,7 +53,7 @@ export default function Dashboard() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link to="/app/explore" className={cn(buttonVariants({ variant: "outline" }), "h-10 rounded-xl")} data-testid="dashboard-explore-button"><Compass className="size-4" /> Explore</Link>
-          <Link to="/app/trips/new" className={cn(buttonVariants(), "h-10 rounded-xl bg-coral text-white hover:bg-[#e97a56]")} data-testid="dashboard-create-trip-button"><Plus className="size-4" /> Create trip</Link>
+          <Link to="/app/trips/new" className={cn(buttonVariants(), "h-10 rounded-xl")} data-testid="dashboard-create-trip-button"><Plus className="size-4" /> Create trip</Link>
         </div>
       </div>
 
@@ -70,15 +71,24 @@ export default function Dashboard() {
           </Link>
           <div className="flex flex-col gap-5 p-6">
             <div className="flex items-baseline gap-2">
-              <span className="num text-5xl font-semibold tracking-tight text-forest" data-testid="dashboard-countdown">{Math.max(0, daysUntil(next.startDate))}</span>
-              <span className="text-sm text-ink-muted">days to go</span>
+              {tripStatus(next) === "ongoing" ? (
+                <>
+                  <span className="num text-5xl font-semibold tracking-tight text-forest" data-testid="dashboard-today">Day {todayIndex(next) + 1}</span>
+                  <span className="text-sm text-ink-muted">of {tripDays(next)}, happening now</span>
+                </>
+              ) : (
+                <>
+                  <span className="num text-5xl font-semibold tracking-tight text-forest" data-testid="dashboard-countdown">{Math.max(0, daysUntil(next.startDate))}</span>
+                  <span className="text-sm text-ink-muted">days to go</span>
+                </>
+              )}
             </div>
             <div>
               <div className="mb-1.5 flex justify-between text-xs text-ink-muted">
                 <span>Budget used</span>
-                <span className="num">{money(totalSpent(next), next.currency)} / {money(next.budget, next.currency)}</span>
+                <span className="num">{moneyWhole(totalSpent(next), next.currency)} / {moneyWhole(next.budget, next.currency)}</span>
               </div>
-              <Progress value={(totalSpent(next) / Math.max(1, next.budget)) * 100} />
+              <BudgetBar spent={totalSpent(next)} budget={next.budget} currency={next.currency} testId="dashboard-budget-bar" />
             </div>
             <div className="grid grid-cols-3 gap-3 text-center">
               {[
@@ -99,7 +109,7 @@ export default function Dashboard() {
           </div>
         </section>
       ) : (
-        <EmptyState icon={Compass} title="No upcoming trips" body="Start planning your next adventure with your crew." action={<Button className="bg-coral text-white hover:bg-[#e97a56]" onClick={() => navigate("/app/trips/new")} data-testid="dashboard-empty-create">Create a trip</Button>} />
+        <EmptyState icon={Compass} title="No upcoming trips" body="Start planning your next adventure with your crew." action={<Button onClick={() => navigate("/app/trips/new")} data-testid="dashboard-empty-create">Create a trip</Button>} />
       )}
 
       <Invitations testId="dashboard-invitations" prefix="dashboard" />
@@ -115,8 +125,8 @@ export default function Dashboard() {
           />
           <SummaryTile
             to="/app/tasks" icon={ListTodo} label="Your tasks" testId="dashboard-summary-tasks"
-            value={myOpen.length ? `${myOpen.length} open` : "All done"}
-            hint={overdue ? `${overdue} overdue` : nextDue ? `Next due ${fmtDate(nextDue.due, "dd MMM")}` : "Nothing waiting on you"}
+            value={myOpen.length ? `${myOpen.length} open` : myTaskCount ? "All done" : "No tasks yet"}
+            hint={overdue ? `${overdue} overdue` : nextDue ? `Next due ${fmtDate(nextDue.due, "dd MMM")}` : myTaskCount ? "Nothing waiting on you" : "Add one from a trip"}
             tone={overdue ? "owe" : undefined}
           />
           <SummaryTile to="/app/memories" icon={Images} label="Memories" testId="dashboard-summary-memories" value={photoCount ? `${photoCount} photo${photoCount === 1 ? "" : "s"}` : "None yet"} hint="Across your trips" />

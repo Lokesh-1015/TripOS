@@ -13,6 +13,7 @@ import { actions, saved } from "@/lib/store";
 import { uid } from "@/lib/format";
 import type { Place, PlaceType, Trip } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { FADE_RIGHT, useMoreToRight } from "@/lib/useMoreToRight";
 import LiveLocationPanel, { isStale, seenLabel } from "./LiveLocationPanel";
 import { googleMapsUrl } from "@/lib/maps";
 import { PLACE_META } from "./placeMeta";
@@ -60,6 +61,7 @@ function PlaceSearch({ near, onPick }: { near?: { lat: number; lng: number }; on
 }
 
 export default function MapTab({ trip }: { trip: Trip }) {
+  const [chipsRef, moreChips] = useMoreToRight<HTMLDivElement>();
   const { canContribute } = useTripAccess(trip);
   const [filter, setFilter] = useState<"all" | PlaceType>("all");
   const [selected, setSelected] = useState<string>();
@@ -111,15 +113,18 @@ export default function MapTab({ trip }: { trip: Trip }) {
   const showPerson = (x: LiveLocation) => setFocus({ lat: x.lat, lng: x.lng, at: Date.now() });
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-      <div className="grid min-w-0 content-start gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_340px]">
+      <div className="grid min-w-0 grid-cols-1 content-start gap-3">
+        <div className="flex items-center gap-1.5">
+          {/* The chips scroll sideways on a phone, fading at the edge while there are more. */}
+          <div ref={chipsRef} className={cn("no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible sm:[mask-image:none]", moreChips && FADE_RIGHT)} data-testid="map-filters" data-more={moreChips || undefined}>
           {(["all", ...Object.keys(PLACE_META)] as ("all" | PlaceType)[]).map((k) => (
-            <button key={k} onClick={() => setFilter(k)} className={cn("rounded-full border px-3 py-1.5 text-xs font-medium transition-colors", filter === k ? "border-forest bg-forest text-white" : "border-line bg-card text-ink-muted hover:text-ink")} data-testid={`map-filter-${k}`}>
+            <button key={k} onClick={() => setFilter(k)} className={cn("shrink-0 rounded-full border px-3 py-2 text-xs font-medium transition-colors", filter === k ? "border-forest bg-forest text-white" : "border-line bg-card text-ink-muted hover:text-ink")} data-testid={`map-filter-${k}`}>
               {k === "all" ? `All places · ${trip.places.length}` : PLACE_META[k].label}
             </button>
           ))}
-          {canContribute && <Button size="sm" variant={locating ? "secondary" : "default"} className="ml-auto rounded-lg" onClick={() => { setAdding(!locating); setRelocating(undefined); }} data-testid="map-add-place-button">
+          </div>
+          {canContribute && <Button size="sm" variant={locating ? "secondary" : "default"} className="ml-auto shrink-0 rounded-lg" onClick={() => { setAdding(!locating); setRelocating(undefined); }} data-testid="map-add-place-button">
             {locating ? <><X className="size-3.5" /> Cancel</> : <><Plus className="size-3.5" /> Add place</>}
           </Button>}
         </div>
@@ -129,7 +134,7 @@ export default function MapTab({ trip }: { trip: Trip }) {
             <p className="rounded-xl bg-coral-soft px-3 py-2 text-sm text-[#8A3B22]" data-testid="map-add-hint">{relocating ? `Search, or click the map to place “${relocating.name}”.` : "Search above, or click anywhere on the map to drop a pin."}</p>
           </div>
         )}
-        <Suspense fallback={<MapFallback className="aspect-[4/3] w-full lg:aspect-[16/11]" />}>
+        <Suspense fallback={<MapFallback className="h-[min(62dvh,460px)] w-full lg:h-auto lg:aspect-[16/11]" />}>
           <TripMap
             places={places}
             selected={selected}
@@ -138,7 +143,7 @@ export default function MapTab({ trip }: { trip: Trip }) {
             center={center}
             live={live}
             focus={focus}
-            className="aspect-[4/3] w-full lg:aspect-[16/11]"
+            className="h-[min(62dvh,460px)] w-full lg:h-auto lg:aspect-[16/11]"
           />
         </Suspense>
       </div>

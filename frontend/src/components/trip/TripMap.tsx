@@ -68,6 +68,8 @@ export default function TripMap({ places, selected, onSelect, onMapClick, route 
     let instance: maplibregl.Map;
     try {
       instance = new maplibregl.Map({ container: container.current, style: STYLE_URL, center: [78, 22], zoom: 2, attributionControl: { compact: true } });
+      // Credits stay behind the ⓘ button instead of covering part of a small map.
+      instance.once("load", () => container.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"));
     } catch {
       // Some older phones and locked-down browsers have no WebGL. The list of places still works.
       setUnsupported(true);

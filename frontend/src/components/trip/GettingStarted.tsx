@@ -43,7 +43,8 @@ export function GettingStarted({ trip, onInvite }: { trip: Trip; onInvite: () =>
     { key: "spend", icon: Receipt, title: "Log the first expense", hint: "Tickets, deposits, the first chai", done: trip.expenses.length > 0, to: `${base}/expenses` },
   ];
   const doneCount = steps.filter((s) => s.done).length;
-  if (hidden || !access.canContribute || status === "completed" || status === "archived" || doneCount === steps.length) return null;
+  // Once the trip has started it isn't a prep list any more.
+  if (hidden || !access.canContribute || status !== "upcoming" || doneCount === steps.length) return null;
   const hide = () => {
     setHidden(true);
     try {

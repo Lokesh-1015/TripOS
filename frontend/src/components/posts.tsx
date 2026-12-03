@@ -209,7 +209,7 @@ export function PostCard({ post, startWithComments = false }: { post: TravelPost
   return (
     <article className="overflow-hidden rounded-2xl border border-line bg-card" data-testid={`post-${post.id}`}>
       <header className="flex items-center gap-3 p-4">
-        {post.author.username ? <Link to={`/app/u/${post.author.username}`}><Avatar person={post.author} size={38} ring={false} /></Link> : <Avatar person={post.author} size={38} ring={false} />}
+        {post.author.username ? <Link to={`/app/u/${post.author.username}`} className="shrink-0 rounded-full" aria-label={`${post.author.name}'s profile`} data-testid={`post-author-avatar-${post.id}`}><Avatar person={post.author} size={38} ring={false} /></Link> : <Avatar person={post.author} size={38} ring={false} />}
         <div className="min-w-0 flex-1">
           {post.author.username ? <Link to={`/app/u/${post.author.username}`} className="block truncate text-sm font-semibold hover:underline">{post.author.name}</Link> : <p className="truncate text-sm font-semibold">{post.author.name}</p>}
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-ink-muted">
@@ -220,7 +220,7 @@ export function PostCard({ post, startWithComments = false }: { post: TravelPost
           </p>
         </div>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Post options" data-testid={`post-menu-${post.id}`} />}><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-11 sm:size-8" aria-label="Post options" data-testid={`post-menu-${post.id}`} />}><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuGroup>
               <DropdownMenuItem onClick={() => setSharing(true)} data-testid={`post-share-${post.id}`}><Share2 /> Share</DropdownMenuItem>
@@ -234,11 +234,12 @@ export function PostCard({ post, startWithComments = false }: { post: TravelPost
       {post.photos.length > 0 && (
         <div className="relative bg-muted">
           <button type="button" onClick={() => setExpanded(true)} className="block w-full cursor-zoom-in" aria-label="View full photo" data-testid={`post-image-open-${post.id}`}>
-            <img src={post.photos[photo]} alt={post.caption || `Photo by ${post.author.name}`} className="aspect-[4/5] max-h-[min(560px,70dvh)] w-full object-cover sm:aspect-[4/3]" loading="lazy" data-testid={`post-photo-${post.id}`} />
+            <img src={post.photos[photo]} alt={post.caption || `Photo by ${post.author.name}`} className="aspect-[4/5] max-h-[min(480px,55dvh)] w-full object-cover sm:aspect-[4/3] sm:max-h-[min(560px,70dvh)]" loading="lazy" data-testid={`post-photo-${post.id}`} />
           </button>
           {post.photos.length > 1 && (
-            <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5" data-testid={`post-photo-dots-${post.id}`}>
-              {post.photos.map((url, i) => <button key={url} onClick={() => setPhoto(i)} className={cn("size-2 rounded-full", i === photo ? "bg-white" : "bg-white/50")} aria-label={`Photo ${i + 1} of ${post.photos.length}`} />)}
+            <div className="absolute inset-x-0 bottom-0 flex justify-center" data-testid={`post-photo-dots-${post.id}`}>
+              {/* Small dots, but each one is a full 44px-tall target. */}
+              {post.photos.map((url, i) => <button key={url} onClick={() => setPhoto(i)} className="grid h-11 w-7 place-items-center" aria-label={`Photo ${i + 1} of ${post.photos.length}`} aria-current={i === photo || undefined}><span className={cn("size-2 rounded-full", i === photo ? "bg-white" : "bg-white/50")} /></button>)}
             </div>
           )}
         </div>
@@ -253,8 +254,8 @@ export function PostCard({ post, startWithComments = false }: { post: TravelPost
         {post.caption && <p className="whitespace-pre-wrap break-words text-[15px]" data-testid={`post-caption-${post.id}`}>{post.caption}</p>}
         {post.trip && <Link to={post.trip.isMember ? `/app/trips/${post.trip.id}` : `/app/explore/${post.trip.id}`} className="inline-flex items-center gap-1.5 justify-self-start rounded-full bg-sage px-3 py-1 text-xs font-medium text-forest" data-testid={`post-trip-${post.id}`}>From {post.trip.name}</Link>}
         <div className="flex items-center gap-1 text-sm text-ink-muted">
-          <Button variant="ghost" size="sm" aria-pressed={liked} onClick={toggleLike} data-testid={`post-like-${post.id}`}><Heart className={cn("size-4", liked && "fill-coral text-coral")} /> {likes > 0 ? likes : ""}</Button>
-          <Button variant="ghost" size="sm" aria-expanded={showComments} onClick={() => setShowComments(!showComments)} data-testid={`post-comments-toggle-${post.id}`}><MessageCircle className="size-4" /> {post.commentCount > 0 ? post.commentCount : ""}</Button>
+          <Button variant="ghost" size="sm" className="h-11 min-w-11 sm:h-8" aria-pressed={liked} aria-label={`${liked ? "Unlike" : "Like"}${likes ? `, ${likes} ${likes === 1 ? "like" : "likes"}` : ""}`} onClick={toggleLike} data-testid={`post-like-${post.id}`}><Heart className={cn("size-4", liked && "fill-coral text-coral")} /> {likes > 0 ? likes : ""}</Button>
+          <Button variant="ghost" size="sm" className="h-11 min-w-11 sm:h-8" aria-expanded={showComments} aria-label={`Comments${post.commentCount ? `, ${post.commentCount}` : ""}`} onClick={() => setShowComments(!showComments)} data-testid={`post-comments-toggle-${post.id}`}><MessageCircle className="size-4" /> {post.commentCount > 0 ? post.commentCount : ""}</Button>
         </div>
         {showComments && <Comments post={post} />}
       </div>

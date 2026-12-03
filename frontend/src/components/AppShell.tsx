@@ -3,7 +3,7 @@ import { PageLoading } from "@/components/PageLoading";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import {
-  Compass, Flag, Newspaper, Users, FileText, HelpCircle, Home, Images, LogOut, Map as MapIcon, Menu, MoreHorizontal, Plus, Receipt, Search, Settings, CheckSquare, ChevronsUpDown, User,
+  Compass, Flag, Newspaper, Users, FileText, HelpCircle, Home, Images, LogOut, Map as MapIcon, MoreHorizontal, Plus, Receipt, Search, Settings, CheckSquare, ChevronsUpDown, User,
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiErrorMessage } from "@/lib/api";
@@ -24,7 +24,7 @@ import { AppSkeleton } from "@/components/PageLoading";
 import { GlobalSearch } from "@/components/GlobalSearch";
 
 const NAV = [
-  { to: "/app", label: "Overview", icon: Home, end: true },
+  { to: "/app", label: "Home", icon: Home, end: true },
   { to: "/app/trips", label: "My Trips", icon: MapIcon },
   { to: "/app/explore", label: "Explore", icon: Compass },
   { to: "/app/feed", label: "Feed", icon: Newspaper },
@@ -32,7 +32,7 @@ const NAV = [
   { to: "/app/expenses", label: "Expenses", icon: Receipt },
   { to: "/app/tasks", label: "Tasks", icon: CheckSquare },
   { to: "/app/memories", label: "Memories", icon: Images },
-  { to: "/app/documents", label: "Shared Documents", icon: FileText },
+  { to: "/app/documents", label: "Documents", icon: FileText },
   { to: "/app/settings", label: "Settings", icon: Settings },
 ];
 
@@ -60,9 +60,9 @@ const TITLES: [RegExp, string][] = [
   [/^\/app\/expenses/, "Expenses"],
   [/^\/app\/tasks/, "Tasks"],
   [/^\/app\/memories/, "Memories"],
-  [/^\/app\/documents/, "Shared Documents"],
+  [/^\/app\/documents/, "Documents"],
   [/^\/app\/settings/, "Settings"],
-  [/^\/app/, "Overview"],
+  [/^\/app/, "Home"],
 ];
 
 /** Only appears for accounts allowed to review reports. */
@@ -150,7 +150,6 @@ export default function AppShell() {
   const inTrip = /^\/app\/trips\/(?!new(?:\/|$))[^/]+(?:\/(?!replay)[^/]+)?\/?$/.test(location.pathname);
   const navigate = useNavigate();
   const reduce = useReducedMotion();
-  const [drawer, setDrawer] = useState(false);
   const [more, setMore] = useState(false);
   const [help, setHelp] = useState(false);
   const [whatsNew, setWhatsNew] = useState(false);
@@ -178,7 +177,7 @@ export default function AppShell() {
         {/* Desktop sidebar */}
         <aside className="fixed inset-y-0 left-0 z-30 hidden w-[260px] flex-col bg-sidebar px-4 py-5 lg:flex" data-testid="desktop-sidebar">
           <Link to="/app" className="px-2" aria-label="TripOS home"><Logo light /></Link>
-          <Link to="/app/trips/new" className={cn(buttonVariants({ size: "lg" }), "mt-6 h-11 w-full rounded-xl bg-coral text-white hover:bg-[#e97a56] [@media(max-height:820px)]:mt-4 [@media(max-height:820px)]:h-10")} data-testid="sidebar-create-trip-button">
+          <Link to="/app/trips/new" className={cn(buttonVariants({ size: "lg" }), "mt-6 h-11 w-full rounded-xl bg-white text-forest hover:bg-sage [@media(max-height:820px)]:mt-4 [@media(max-height:820px)]:h-10")} data-testid="sidebar-create-trip-button">
             <Plus className="size-4" /> Create trip
           </Link>
           <div className="mt-6 min-h-0 flex-1 overflow-y-auto no-scrollbar [@media(max-height:820px)]:mt-3"><SideNav /></div>
@@ -209,10 +208,8 @@ export default function AppShell() {
                   <Search className="size-5" />
                 </button>
                 <NotificationsBell />
-                <div className="hidden lg:block"><AccountMenu compact onHelp={() => setHelp(true)} /></div>
-                <button className="grid size-10 place-items-center rounded-xl hover:bg-muted lg:hidden" onClick={() => setDrawer(true)} aria-label="Open menu" data-testid="mobile-menu-button">
-                  <Menu className="size-5" />
-                </button>
+                {/* Phones navigate with the bottom bar and More; the avatar keeps profile, help and sign out. */}
+                <AccountMenu compact onHelp={() => setHelp(true)} />
               </div>
             </div>
           </header>
@@ -294,15 +291,7 @@ export default function AppShell() {
           </SheetContent>
         </Sheet>
 
-        <Sheet open={drawer} onOpenChange={setDrawer}>
-          <SheetContent side="left" className="w-[290px] border-0 bg-sidebar p-5 text-white" data-testid="mobile-drawer">
-            <SheetHeader className="p-0">
-              <SheetTitle><Logo light /></SheetTitle>
-            </SheetHeader>
-            <div className="mt-4"><SideNav onNavigate={() => setDrawer(false)} /></div>
-            <div className="mt-auto border-t border-sidebar-border pt-3"><AccountMenu onHelp={() => setHelp(true)} /></div>
-          </SheetContent>
-        </Sheet>
+
 
         <Dialog open={help} onOpenChange={setHelp}>
           <DialogContent data-testid="help-dialog">

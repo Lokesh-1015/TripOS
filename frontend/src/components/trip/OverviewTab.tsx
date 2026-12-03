@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Check, Lock, MoreHorizontal, Pencil, Plus, Trash2, Unlock, Users, Vote } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -11,7 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Avatar, AvatarStack, ConfirmDialog, EmptyState, Field, Progress, Stat } from "@/components/common";
 import { useTripAccess } from "@/lib/access";
 import { actions, saved, useApp } from "@/lib/store";
-import { ago, fmtDate, money, todayISO, totalSpent, tripDays, tripStatus, uid } from "@/lib/format";
+import { ago, fmtDate, money, moneyWhole, todayISO, totalSpent, tripDays, tripStatus, uid } from "@/lib/format";
 import type { Poll, PollCategory, Trip } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { GettingStarted } from "@/components/trip/GettingStarted";
@@ -213,7 +213,7 @@ export default function OverviewTab({ trip, onManageMembers, onInvite }: { trip:
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="overview-stats">
           {/* Each number opens its own tab for the details. */}
           <Link to={`${base}/itinerary`} className="min-w-0 rounded-2xl transition-transform hover:-translate-y-0.5" data-testid="overview-stat-length-link"><Stat label="Trip length" value={`${tripDays(trip)} days`} hint={`${trip.activities.length} activities planned`} testId="overview-stat-length" /></Link>
-          <Link to={`${base}/expenses`} className="min-w-0 rounded-2xl transition-transform hover:-translate-y-0.5" data-testid="overview-stat-spent-link"><Stat label="Spent so far" value={money(spent, trip.currency)} hint={trip.budget ? `of ${money(trip.budget, trip.currency)} budget` : "No budget set"} testId="overview-stat-spent" /></Link>
+          <Link to={`${base}/expenses`} className="min-w-0 rounded-2xl transition-transform hover:-translate-y-0.5" data-testid="overview-stat-spent-link"><Stat label="Spent so far" value={<span className={cn(trip.budget > 0 && spent > trip.budget && "text-destructive")}>{moneyWhole(spent, trip.currency)}</span>} hint={trip.budget ? (spent > trip.budget ? `${moneyWhole(spent - trip.budget, trip.currency)} over budget` : `of ${moneyWhole(trip.budget, trip.currency)} budget`) : "No budget set"} testId="overview-stat-spent" /></Link>
           <Link to={`${base}/tasks`} className="min-w-0 rounded-2xl transition-transform hover:-translate-y-0.5" data-testid="overview-stat-tasks-link"><Stat label="Open tasks" value={openTasks.length} hint={`${trip.tasks.filter((t) => t.done).length} done`} testId="overview-stat-tasks" /></Link>
           <Link to={`${base}/packing`} className="min-w-0 rounded-2xl transition-transform hover:-translate-y-0.5" data-testid="overview-stat-packed-link"><Stat label="Packed" value={`${Math.round((trip.packing.filter((p) => p.packed).length / Math.max(1, trip.packing.length)) * 100)}%`} hint={`${trip.packing.length} items`} testId="overview-stat-packed" /></Link>
         </div>
@@ -291,7 +291,12 @@ export default function OverviewTab({ trip, onManageMembers, onInvite }: { trip:
             <Link to={`${base}/tasks`} className="text-sm font-medium text-forest hover:underline" data-testid="overview-tasks-link">All tasks</Link>
           </div>
           <ul className="grid gap-3 p-5">
-            {openTasks.length === 0 && <li className="text-center text-sm text-ink-muted">All done ✨</li>}
+            {trip.tasks.length === 0 ? (
+              <li className="grid justify-items-center gap-2 text-center text-sm text-ink-muted" data-testid="overview-tasks-empty">
+                No tasks yet
+                {access.canContribute && <Link to={`${base}/tasks?new=1`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "rounded-lg")} data-testid="overview-add-task"><Plus className="size-3.5" /> Add task</Link>}
+              </li>
+            ) : openTasks.length === 0 && <li className="text-center text-sm text-ink-muted">All done ✨</li>}
             {openTasks.slice(0, 4).map((t) => (
               <li key={t.id} className="flex items-center gap-3">
                 <Avatar person={people[t.assignee]} size={26} ring={false} />

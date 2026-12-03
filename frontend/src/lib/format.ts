@@ -20,6 +20,9 @@ export function money(amount: number, currency = "INR", compact = false): string
   }).format(amount);
 }
 
+/** Whole rupees (or dollars): for totals and summaries. Detail screens keep the paise with `money`. */
+export const moneyWhole = (amount: number, currency = "INR") => money(Math.round(amount), currency);
+
 export const todayISO = () => format(new Date(), "yyyy-MM-dd");
 export const fmtDate = (iso: string, f = "dd MMM yyyy") => format(parseISO(iso), f);
 export const fmtRange = (a: string, b: string) => {
@@ -31,6 +34,16 @@ export const fmtRange = (a: string, b: string) => {
 export const ago = (iso: string) => formatDistanceToNowStrict(parseISO(iso), { addSuffix: true });
 export const tripDays = (t: Trip) => differenceInCalendarDays(parseISO(t.endDate), parseISO(t.startDate)) + 1;
 export const daysUntil = (iso: string) => differenceInCalendarDays(parseISO(iso), new Date());
+/** "1–5 Dec", or "28 Dec – 2 Jan": short enough for a phone's title bar. */
+export const shortRange = (start: string, end: string) => {
+  const a = parseISO(start), b = parseISO(end);
+  return format(a, "MMM") === format(b, "MMM") ? `${format(a, "d")}–${format(b, "d MMM")}` : `${format(a, "d MMM")} – ${format(b, "d MMM")}`;
+};
+
+/** Which day of the trip today is, from 0, kept within the trip. */
+export const todayIndex = (t: Pick<Trip, "startDate" | "endDate">) => Math.min(Math.max(0, differenceInCalendarDays(new Date(), parseISO(t.startDate))), tripDays(t as Trip) - 1);
+/** "Day 4 of 5", for a trip that's happening now. */
+export const dayOfTrip = (t: Pick<Trip, "startDate" | "endDate">) => `Day ${todayIndex(t) + 1} of ${tripDays(t as Trip)}`;
 
 /** Who has actually joined. Invitations don't hold a place. */
 export const joinedCount = (trip: Pick<Trip, "members">) => trip.members.filter((m) => (m.status ?? "active") === "active").length;

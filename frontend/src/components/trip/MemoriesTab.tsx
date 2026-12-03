@@ -117,7 +117,8 @@ export default function MemoriesTab({ trip }: { trip: Trip }) {
 
   return (
     <div className="grid grid-cols-1 gap-5">
-      {(status === "completed" || status === "archived") && (
+      {/* Trip Replay leads only once there are photos to replay; before that, adding photos is the main action. */}
+      {(status === "completed" || status === "archived") && trip.photos.length > 0 && (
         <Link to={`/app/trips/${trip.id}/replay`} className="group relative flex min-h-36 items-end overflow-hidden rounded-2xl bg-forest-deep p-5 text-white" data-testid="memories-replay-link">
           {trip.photos[0] && <img src={trip.photos[0].url} alt="" className="absolute inset-0 size-full object-cover opacity-50 transition-transform duration-700 group-hover:scale-105" />}
           <div className="absolute inset-0 bg-gradient-to-r from-forest-deep/90 to-transparent" />
@@ -168,7 +169,7 @@ export default function MemoriesTab({ trip }: { trip: Trip }) {
       </div>
 
       {photos.length === 0 ? (
-        <EmptyState icon={Images} title={typeof date === "number" ? `Nothing from ${format(addDays(parseISO(trip.startDate), date), "dd MMMM")} yet` : status === "upcoming" ? "Memories start here" : "No photos yet"} body={typeof date === "number" ? "Add the first photos from this day." : status === "upcoming" ? "Once the trip begins, everyone's photos land in one shared gallery." : "Upload the first photo from the trip."} testId="memories-empty-state" />
+        <EmptyState icon={Images} title={typeof date === "number" ? `Nothing from ${format(addDays(parseISO(trip.startDate), date), "dd MMMM")} yet` : status === "upcoming" ? "Memories start here" : "No photos yet"} body={typeof date === "number" ? "Add the first photos from this day." : status === "upcoming" ? "Once the trip begins, everyone's photos land in one shared gallery." : "Upload the first photo from the trip."} action={access.canContribute && trip.photos.length === 0 && status !== "upcoming" && <Button className="rounded-xl" onClick={() => ref.current?.click()} data-testid="memories-empty-add"><ImagePlus className="size-4" /> Add photos</Button>} testId="memories-empty-state" />
       ) : (
         days.map((d) => (
           <section key={d} data-testid={`memories-day-${d}`}>

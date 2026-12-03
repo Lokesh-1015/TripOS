@@ -1,15 +1,15 @@
-// Cross-trip hubs reachable from the sidebar: Expenses, Tasks, Memories, Shared Documents.
+// Cross-trip hubs reachable from the sidebar: Expenses, Tasks, Memories, Documents.
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { buttonVariants } from "@/components/ui/button";
 import { ArrowRight, FileText, Images, ListTodo, Lock, Play, Receipt, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Avatar, EmptyState, PageHeader, Progress, RatesCredit, Stat } from "@/components/common";
+import { Avatar, BudgetBar, EmptyState, PageHeader, RatesCredit, Stat } from "@/components/common";
 import { TaskRow } from "@/components/trip/TasksTab";
 import { DocIcon, DOC_LABEL, OfflineDocumentsNote } from "@/components/trip/DocumentsTab";
 import { useApp } from "@/lib/store";
-import { balances, CATEGORY_COLOR, CURRENCIES, fmtDate, fmtRange, money, todayISO, totalSpent, tripStatus } from "@/lib/format";
+import { balances, CATEGORY_COLOR, CURRENCIES, fmtDate, fmtRange, money, moneyWhole, todayISO, totalSpent, tripStatus } from "@/lib/format";
 import { sumAcross, useExchangeRates } from "@/lib/rates";
 import { cn } from "@/lib/utils";
 
@@ -26,10 +26,10 @@ function focusTrip(trips: Trip[]) {
 }
 
 /** A next step for an empty hub: into the right tab of the trip that matters now, or to create one. */
-function NextStep({ trips, tab, label, testId }: { trips: Trip[]; tab: string; label: string; testId: string }) {
+function NextStep({ trips, tab, label, testId, joiner = "to" }: { trips: Trip[]; tab: string; label: string; testId: string; joiner?: "to" | "for" }) {
   const t = focusTrip(trips);
-  if (!t) return <Link to="/app/trips/new" className={cn(buttonVariants(), "rounded-xl bg-coral text-white hover:bg-[#e97a56]")} data-testid={testId}>Create trip</Link>;
-  return <Link to={`/app/trips/${t.id}/${tab}`} className={cn(buttonVariants(), "rounded-xl")} data-testid={testId}>{label}{trips.length > 1 ? ` to ${t.name}` : ""}</Link>;
+  if (!t) return <Link to="/app/trips/new" className={cn(buttonVariants(), "rounded-xl")} data-testid={testId}>Create trip</Link>;
+  return <Link to={`/app/trips/${t.id}/${tab}`} className={cn(buttonVariants(), "rounded-xl")} data-testid={testId}>{label}{trips.length > 1 ? ` ${joiner} ${t.name}` : ""}</Link>;
 }
 
 export function ExpensesHub() {
@@ -77,8 +77,8 @@ export function ExpensesHub() {
               <img src={t.cover} alt="" className="size-14 shrink-0 rounded-xl object-cover" />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{t.name}</p>
-                <p className="num text-xs text-ink-muted">{money(spent, t.currency)} spent{t.budget ? ` of ${money(t.budget, t.currency)}` : ""}</p>
-                {t.budget > 0 && <Progress value={(spent / t.budget) * 100} className="mt-2 h-1.5" />}
+                <p className="num text-xs text-ink-muted">{moneyWhole(spent, t.currency)} spent{t.budget ? ` of ${moneyWhole(t.budget, t.currency)}` : ""}</p>
+                {t.budget > 0 && <BudgetBar spent={spent} budget={t.budget} currency={t.currency} className="mt-2 h-1.5" testId={`hub-budget-bar-${t.id}`} />}
               </div>
               <span className={cn("num max-w-[7.5rem] shrink-0 text-right text-sm font-semibold", bal > 0.009 ? "text-[#1E7B58]" : bal < -0.009 ? "text-[#C2462F]" : "text-ink-muted")}>
                 {bal > 0.009 ? `+${money(bal, t.currency)}` : bal < -0.009 ? `-${money(-bal, t.currency)}` : t.expenses.length ? "Settled up" : "No expenses yet"}
@@ -139,7 +139,7 @@ export function TasksHub() {
           icon={ListTodo}
           title={show === "done" ? "No completed tasks yet" : scope === "mine" ? "Nothing on your list" : "No open tasks"}
           body={show === "done" ? "Tasks you finish will show here." : "Split up the planning: who books what, who brings what."}
-          action={<NextStep trips={trips} tab="tasks?new=1" label="Create a task" testId="hub-tasks-add" />}
+          action={<NextStep trips={trips} tab="tasks?new=1" label="Create a task" joiner="for" testId="hub-tasks-add" />}
           testId="hub-tasks-empty"
         />
       ) : (
@@ -165,7 +165,7 @@ export function MemoriesHub() {
                 <div><h2 className="font-semibold">{t.name}</h2><p className="text-xs text-ink-muted">{fmtRange(t.startDate, t.endDate)} · {t.photos.length} photos</p></div>
                 <div className="flex gap-2">
                   <Link to={`/app/trips/${t.id}/memories`} className="rounded-xl border border-line px-3 py-2 text-sm font-medium hover:bg-muted" data-testid={`hub-memories-gallery-${t.id}`}>Gallery</Link>
-                  {tripStatus(t) !== "upcoming" && tripStatus(t) !== "ongoing" && <Link to={`/app/trips/${t.id}/replay`} className="inline-flex items-center gap-1.5 rounded-xl bg-coral px-3 py-2 text-sm font-medium text-white hover:bg-[#e97a56]" data-testid={`hub-memories-replay-${t.id}`}><Play className="size-3.5" /> Trip Replay</Link>}
+                  {tripStatus(t) !== "upcoming" && tripStatus(t) !== "ongoing" && <Link to={`/app/trips/${t.id}/replay`} className={cn(buttonVariants({ variant: "outline" }), "rounded-xl")} data-testid={`hub-memories-replay-${t.id}`}><Play className="size-3.5" /> Trip Replay</Link>}
                 </div>
               </div>
               <div className="no-scrollbar flex gap-2 overflow-x-auto px-5 pb-5">
@@ -190,7 +190,7 @@ export function DocumentsHub() {
     .sort((a, b) => b.d.uploadedAt.localeCompare(a.d.uploadedAt)), [trips, me, q, trip]);
   return (
     <div>
-      <PageHeader title="Shared Documents" subtitle="Every ticket, booking and contact across your trips." />
+      <PageHeader title="Documents" subtitle="Every ticket, booking and contact across your trips." />
       <div className="mb-4 empty:hidden"><OfflineDocumentsNote /></div>
       <div className="mb-4 flex flex-col gap-2 sm:flex-row">
         <label className="relative flex-1"><span className="sr-only">Search</span><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search all documents" className="h-10 pl-9" data-testid="hub-documents-search-input" /></label>

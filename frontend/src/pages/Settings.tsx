@@ -16,6 +16,7 @@ import { CURRENCIES } from "@/lib/format";
 import { useInstallApp } from "@/lib/pwa";
 import { useOwnProfile, useSocialActions } from "@/lib/social";
 import { cn } from "@/lib/utils";
+import { FADE_RIGHT, useMoreToRight } from "@/lib/useMoreToRight";
 import { focusFirstInvalid } from "@/lib/fieldContext";
 
 const NOTIFY: [string, string, string][] = [
@@ -224,6 +225,7 @@ function CurrencySetting() {
 }
 
 export default function Settings() {
+  const [tabsRef, moreTabs] = useMoreToRight<HTMLDivElement>();
   const hasPassword = useApp((s) => s.hasPassword);
   const user = useApp((s) => s.user);
   const settings = useApp((s) => s.settings);
@@ -232,7 +234,7 @@ export default function Settings() {
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Settings" subtitle="Manage your profile, notifications and privacy." />
       <Tabs defaultValue="profile">
-        <TabsList className="no-scrollbar mb-6 max-w-full justify-start overflow-x-auto" variant="line">
+        <TabsList ref={tabsRef} className={cn("no-scrollbar mb-6 max-w-full justify-start overflow-x-auto", moreTabs && FADE_RIGHT)} variant="line" data-more={moreTabs || undefined} data-testid="settings-tabs">
           <TabsTrigger value="profile" data-testid="settings-tab-profile">Profile</TabsTrigger>
           <TabsTrigger value="notifications" data-testid="settings-tab-notifications">Notifications</TabsTrigger>
           <TabsTrigger value="privacy" data-testid="settings-tab-privacy">Privacy</TabsTrigger>

@@ -193,7 +193,7 @@ export default function CreateTrip() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <button onClick={() => (dirty ? setLeaveTo("back") : navigate(-1))} className="mb-4 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink" data-testid="create-trip-back-link"><ArrowLeft className="size-4" /> Back</button>
+      <button onClick={() => (dirty ? setLeaveTo("back") : navigate(-1))} className="mb-2 inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink" data-testid="create-trip-back-link"><ArrowLeft className="size-4" /> Back</button>
       <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">Create a new trip</h1>
       <p className="mt-1 text-sm text-ink-muted">Five quick steps. You can change everything later.</p>
 
@@ -203,7 +203,7 @@ export default function CreateTrip() {
           <li key={s} className="flex flex-1 items-center gap-2">
             <button
               onClick={() => i < step && go(i)}
-              className={cn("flex items-center gap-2 text-sm font-medium", i <= step ? "text-forest" : "text-ink-muted", i < step && "cursor-pointer")}
+              className={cn("flex min-h-11 min-w-11 items-center justify-center gap-2 text-sm font-medium md:justify-start", i <= step ? "text-forest" : "text-ink-muted", i < step && "cursor-pointer")}
               aria-current={i === step ? "step" : undefined}
               data-testid={`create-trip-step-${i}`}
             >
@@ -346,12 +346,13 @@ export default function CreateTrip() {
         </AnimatePresence>
       </div>
 
-      <div className="mt-5 flex items-center justify-between">
-        <Button variant="ghost" className="rounded-xl" onClick={() => go(step - 1)} disabled={step === 0} data-testid="create-trip-prev-button"><ArrowLeft className="size-4" /> Back</Button>
+      {/* On phones Continue stays pinned above the bottom bar. Step 1 has no Back here: the link at the top does that. */}
+      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 mt-5 flex items-center justify-between border-t border-line bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none" data-testid="create-trip-footer">
+        {step > 0 ? <Button variant="ghost" className="rounded-xl" onClick={() => go(step - 1)} data-testid="create-trip-prev-button"><ArrowLeft className="size-4" /> Back</Button> : <span />}
         {step < STEPS.length - 1 ? (
           <Button className="h-11 rounded-xl px-6" onClick={() => go(step + 1)} data-testid="create-trip-next-button">Continue <ArrowRight className="size-4" /></Button>
         ) : (
-          <Button className="h-11 rounded-xl bg-coral px-6 text-white hover:bg-[#e97a56]" onClick={create} data-testid="create-trip-submit-button"><Check className="size-4" /> Create trip</Button>
+          <Button className="h-11 rounded-xl px-6" onClick={create} data-testid="create-trip-submit-button"><Check className="size-4" /> Create trip</Button>
         )}
       </div>
       <ConfirmDialog

@@ -66,8 +66,9 @@ export function sumAcross(items: { amount: number; currency: string }[], target:
   const converted = [...byCurrency.keys()].some((currency) => currency !== target);
   const all = [...byCurrency].map(([currency, amount]) => ({ amount, currency, rate: rateBetween(rates, currency, target) }));
   if (all.some((x) => x.rate === null)) {
-    return { text: all.map((x) => money(Math.round(x.amount * 100) / 100, x.currency)).join(" + "), converted: false, unavailable: true };
+    return { text: all.map((x) => money(Math.round(x.amount), x.currency)).join(" + "), converted: false, unavailable: true };
   }
   const total = all.reduce((sum, x) => sum + x.amount * (x.rate as number), 0);
-  return { text: money(Math.round(total * 100) / 100, target), converted, unavailable: false };
+  // Totals are summaries, so whole units; the trip screens keep the paise.
+  return { text: money(Math.round(total), target), converted, unavailable: false };
 }

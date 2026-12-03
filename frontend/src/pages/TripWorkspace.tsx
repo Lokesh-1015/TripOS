@@ -14,7 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarStack, ConfirmDialog, Field, StatusBadge, Tip } from "@/components/common";
 import { useTripAccess } from "@/lib/access";
 import { actions, inviteLink, saved, useApp, useTrip } from "@/lib/store";
-import { CURRENCIES, daysUntil, fmtRange, hasAmounts, isTripFull, joinedCount, tripStatus, uid } from "@/lib/format";
+import { CURRENCIES, dayOfTrip, daysUntil, fmtRange, shortRange, hasAmounts, isTripFull, joinedCount, tripStatus, uid } from "@/lib/format";
 import { ParticipantLimitField, participantLimitError } from "@/components/trip/ParticipantLimitField";
 import { TripVisibilityFields, type VisibilityDraft } from "@/components/trip/TripVisibilityFields";
 import { LeaveRequestActions, LeaveTripDialog } from "@/components/trip/LeaveTrip";
@@ -345,6 +345,7 @@ export default function TripWorkspace() {
   if (!TABS.some(([k]) => k === tab)) return <Navigate to={`/app/trips/${trip.id}`} replace />;
   const status = tripStatus(trip);
   const until = daysUntil(trip.startDate);
+  const compact = tab !== "overview";
   const share = () => {
     const link = inviteLink(trip);
     if (!link) return toast.error("Only the trip's owner and admins can share the invite link");
@@ -354,34 +355,40 @@ export default function TripWorkspace() {
 
   return (
     // On phones the + and the trip bar sit over the bottom, so the page scrolls clear of them.
-    <div className="pb-24 lg:pb-0">
-      <Link to="/app/trips" className="mb-3 inline-flex items-center gap-1 text-sm text-ink-muted hover:text-ink" data-testid="trip-back-to-trips"><ChevronLeft className="size-4" /> My Trips</Link>
-      {/* Header */}
-      <section className="relative overflow-hidden rounded-3xl bg-forest-deep text-white" data-testid="trip-header">
-        <img src={trip.cover} alt={trip.destination} className="absolute inset-0 size-full object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-black/10" />
-        <div className="relative flex min-h-[220px] flex-col justify-end gap-4 p-5 sm:min-h-[260px] sm:p-7 md:flex-row md:items-end md:justify-between">
-          <div className="min-w-0">
+    <div className={cn("lg:pb-0", tab === "chat" ? "pb-0" : "pb-24")}>
+      <Link to="/app/trips" className={cn("mb-3 inline-flex min-h-11 items-center gap-1 text-sm text-ink-muted hover:text-ink lg:min-h-0", compact && "max-lg:hidden")} data-testid="trip-back-to-trips"><ChevronLeft className="size-4" /> My Trips</Link>
+      {/* Header: in full on Overview. On a phone, the other tabs get a short sticky bar so their content starts near the top. */}
+      <section className={cn("relative overflow-hidden rounded-3xl bg-forest-deep text-white", compact && "max-lg:sticky max-lg:top-16 max-lg:z-20 max-lg:rounded-2xl max-lg:shadow-md")} data-testid="trip-header" data-compact={compact || undefined}>
+        <img src={trip.cover} alt={trip.destination} className={cn("absolute inset-0 size-full object-cover", compact && "max-lg:opacity-25")} />
+        <div className={cn("absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-black/10", compact && "max-lg:hidden")} />
+        <div className={cn("relative flex min-h-[220px] flex-col justify-end gap-4 p-5 sm:min-h-[260px] sm:p-7 md:flex-row md:items-end md:justify-between", compact && "max-lg:min-h-0 max-lg:flex-row max-lg:items-center max-lg:justify-between max-lg:gap-2 max-lg:px-3 max-lg:py-2")}>
+          <div className={cn("min-w-0", compact && "max-lg:flex max-lg:items-center max-lg:gap-1")}>
+            {compact && <Link to="/app/trips" className="-ml-1 grid size-10 shrink-0 place-items-center rounded-xl hover:bg-white/10 lg:hidden" aria-label="Back to My Trips" data-testid="trip-compact-back"><ChevronLeft className="size-5" /></Link>}
+            <div className={cn("min-w-0", compact && "max-lg:hidden")}>
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={status} className="bg-white/95" />
               {trip.visibility === "public" && <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold text-white" data-testid="trip-header-public">Public</span>}
               {trip.maxParticipants != null && <span className={cn("num rounded-full px-2.5 py-0.5 text-xs font-semibold", isTripFull(trip) ? "bg-white text-forest" : "bg-white/20 text-white")} data-testid="trip-header-capacity">{isTripFull(trip) ? "Trip Full" : `${joinedCount(trip)} of ${trip.maxParticipants} joined`}</span>}
               {status === "upcoming" && <span className="num rounded-full bg-coral px-2.5 py-0.5 text-xs font-semibold" data-testid="trip-header-countdown">{until} day{until === 1 ? "" : "s"} to go</span>}
+              {status === "ongoing" && <span className="num rounded-full bg-coral px-2.5 py-0.5 text-xs font-semibold" data-testid="trip-header-today">{dayOfTrip(trip)}</span>}
             </div>
-            <h1 className="mt-3 text-2xl font-semibold tracking-tight sm:text-[32px]" data-testid="trip-header-name">{trip.name}</h1>
-            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-white/85">
-              <span className="flex items-center gap-1.5"><MapPin className="size-4" />{trip.destination}</span>
-              <span className="flex items-center gap-1.5"><CalendarDays className="size-4" />{fmtRange(trip.startDate, trip.endDate)}{trip.flexibleDates && " · flexible"}</span>
+            </div>
+            <div className={cn(compact && "max-lg:min-w-0")}>
+            <h1 className={cn("mt-3 text-2xl font-semibold tracking-tight sm:text-[32px]", compact && "max-lg:mt-0 max-lg:truncate max-lg:text-base max-lg:leading-tight")} data-testid="trip-header-name">{trip.name}</h1>
+            <div className={cn("mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-white/85", compact && "max-lg:mt-0 max-lg:flex-nowrap max-lg:text-xs")}>
+              <span className={cn("flex items-center gap-1.5", compact && "max-lg:hidden")}><MapPin className="size-4" />{trip.destination}</span>
+              <span className="flex min-w-0 items-center gap-1.5"><CalendarDays className={cn("size-4", compact && "max-lg:hidden")} /><span className={cn("truncate", compact && "max-lg:hidden")}>{fmtRange(trip.startDate, trip.endDate)}{trip.flexibleDates && " · flexible"}</span>{compact && <span className="truncate lg:hidden" data-testid="trip-compact-dates">{shortRange(trip.startDate, trip.endDate)}{status === "ongoing" ? ` · ${dayOfTrip(trip)}` : status === "upcoming" ? ` · in ${until} day${until === 1 ? "" : "s"}` : ""}</span>}</span>
+            </div>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button onClick={() => openMembers("members")} className="mr-1 rounded-full" aria-label="Manage members" data-testid="trip-header-members-button"><AvatarStack people={trip.members} size={32} max={5} /></button>
-            <Button onClick={() => openMembers(access.canAdmin ? "invite" : "members")} className="h-9 rounded-xl bg-white text-forest hover:bg-sage" data-testid="trip-invite-button">{access.canAdmin ? <><UserPlus className="size-4" /> Invite</> : <><Users className="size-4" /> Members</>}</Button>
+          <div className={cn("flex flex-wrap items-center gap-2", compact && "max-lg:shrink-0 max-lg:flex-nowrap max-lg:gap-1.5")}>
+            <button onClick={() => openMembers("members")} className={cn("mr-1 rounded-full", compact && "max-lg:hidden")} aria-label="Manage members" data-testid="trip-header-members-button"><AvatarStack people={trip.members} size={32} max={5} /></button>
+            <Button onClick={() => openMembers(access.canAdmin ? "invite" : "members")} className={cn("h-9 rounded-xl bg-white text-forest hover:bg-sage", compact && "max-lg:h-10 max-lg:px-3")} data-testid="trip-invite-button">{access.canAdmin ? <><UserPlus className="size-4" /> Invite</> : <><Users className="size-4" /> Members</>}</Button>
             {access.canAdmin && <Tip label="Edit trip"><Button size="icon" onClick={() => setEdit(true)} className="hidden size-9 rounded-xl bg-white/15 text-white backdrop-blur hover:bg-white/25 sm:inline-flex" aria-label="Edit trip" data-testid="trip-edit-button"><Pencil className="size-4" /></Button></Tip>}
             <Tip label="Use as a template"><Button size="icon" onClick={() => setCopying(true)} className="hidden size-9 rounded-xl bg-white/15 text-white backdrop-blur hover:bg-white/25 sm:inline-flex" aria-label="Use as a template" data-testid="trip-copy-button"><CopyPlus className="size-4" /></Button></Tip>
             {access.canAdmin && <Tip label="Share"><Button size="icon" onClick={share} className="hidden size-9 rounded-xl bg-white/15 text-white backdrop-blur hover:bg-white/25 sm:inline-flex" aria-label="Share trip" data-testid="trip-share-button"><Share2 className="size-4" /></Button></Tip>}
             <DropdownMenu>
-              <DropdownMenuTrigger className="grid size-9 place-items-center rounded-xl bg-white/15 backdrop-blur transition-colors hover:bg-white/25" aria-label="More actions" data-testid="trip-more-menu-button"><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
+              <DropdownMenuTrigger className={cn("grid size-9 place-items-center rounded-xl bg-white/15 backdrop-blur transition-colors hover:bg-white/25", compact && "max-lg:size-10")} aria-label="More actions" data-testid="trip-more-menu-button"><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
                 {/* On phones the header keeps only Invite; the rest live here so the buttons fit on one row. */}
                 {access.canAdmin && <DropdownMenuItem className="sm:hidden" onClick={() => setEdit(true)} data-testid="trip-menu-edit"><Pencil /> Edit trip</DropdownMenuItem>}
@@ -423,7 +430,7 @@ export default function TripWorkspace() {
         ))}
       </nav>
 
-      <div className="mt-6 animate-rise" key={tab}>
+      <div className={cn("mt-6 animate-rise", compact && "max-lg:mt-4")} key={tab}>
         {(() => {
           switch (tab as TabKey) {
             case "itinerary": return <ItineraryTab trip={trip} />;

@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from "react";
 import { FieldContext } from "@/lib/fieldContext";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { initials, STATUS_LABEL } from "@/lib/format";
+import { initials, moneyWhole, STATUS_LABEL } from "@/lib/format";
 import type { Person, TripStatus } from "@/lib/types";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -119,12 +119,23 @@ export function ConfirmDialog({
   );
 }
 
-export function Progress({ value, className, tone = "forest" }: { value: number; className?: string; tone?: "forest" | "coral" }) {
+export function Progress({ value, className, tone = "forest" }: { value: number; className?: string; tone?: "forest" | "coral" | "danger" }) {
   const v = Math.max(0, Math.min(100, value));
   return (
     <div className={cn("h-2 w-full overflow-hidden rounded-full bg-muted", className)} role="progressbar" aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100}>
-      <div className={cn("h-full rounded-full transition-[width] duration-500 ease-out", tone === "coral" ? "bg-coral" : "bg-forest")} style={{ width: `${v}%` }} />
+      <div className={cn("h-full rounded-full transition-[width] duration-500 ease-out", tone === "danger" ? "bg-destructive" : tone === "coral" ? "bg-coral" : "bg-forest")} style={{ width: `${v}%` }} />
     </div>
+  );
+}
+
+/** Spending against a budget: the bar turns red past 100%, with how much it's over. */
+export function BudgetBar({ spent, budget, currency, className, testId }: { spent: number; budget: number; currency: string; className?: string; testId?: string }) {
+  const over = budget > 0 && spent > budget;
+  return (
+    <span className="block" data-testid={testId}>
+      <Progress value={(spent / Math.max(1, budget)) * 100} className={className} tone={over ? "danger" : "forest"} />
+      {over && <span className="mt-1 block text-xs font-medium text-destructive" data-testid={testId ? `${testId}-over` : undefined}>{moneyWhole(spent - budget, currency)} over</span>}
+    </span>
   );
 }
 

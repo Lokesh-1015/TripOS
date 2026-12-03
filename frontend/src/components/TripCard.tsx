@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { CalendarDays, MapPin } from "lucide-react";
 import { AvatarStack, StatusBadge } from "@/components/common";
-import { daysUntil, fmtRange, tripStatus } from "@/lib/format";
+import { dayOfTrip, daysUntil, fmtRange, tripStatus } from "@/lib/format";
 import type { Trip } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -25,6 +25,9 @@ export function TripCard({ trip, className, size = "md" }: { trip: Trip; classNa
           <span className="num absolute bottom-3 right-3 rounded-full bg-black/45 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm" data-testid="trip-card-countdown">
             in {until} day{until === 1 ? "" : "s"}
           </span>
+        )}
+        {status === "ongoing" && (
+          <span className="num absolute bottom-3 right-3 rounded-full bg-black/45 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm" data-testid="trip-card-today">{dayOfTrip(trip)}</span>
         )}
       </div>
       <div className="flex flex-1 flex-col gap-3 p-4">

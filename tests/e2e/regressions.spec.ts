@@ -122,7 +122,7 @@ test('an empty dashboard explains itself instead of showing blank sections', asy
   const { page, context } = await newUser(browser, 'Empty');
   await expect(page.getByTestId('dashboard-trips-empty')).toBeVisible();
   await expect(page.getByTestId('dashboard-summary-expenses')).toContainText('None yet');
-  await expect(page.getByTestId('dashboard-summary-tasks')).toContainText('All done');
+  await expect(page.getByTestId('dashboard-summary-tasks')).toContainText('No tasks yet');
   await expect(page.getByTestId('dashboard-activity-empty')).toBeVisible();
   await context.close();
 });

@@ -12,7 +12,7 @@ import { useBlocked, useCoTravellers, useFriendRequests, useFriends, useOwnProfi
 import { useSuggestedTravellers } from "@/lib/publicTrips";
 import { ListSkeleton } from "@/components/PageLoading";
 
-const List = ({ children, testId }: { children: React.ReactNode; testId: string }) => <section className="divide-y rounded-2xl border border-line bg-card" data-testid={testId}>{children}</section>;
+const List = ({ children, testId }: { children: React.ReactNode; testId: string }) => <section className="min-w-0 divide-y rounded-2xl border border-line bg-card" data-testid={testId}>{children}</section>;
 const Heading = ({ children }: { children: React.ReactNode }) => <h3 className="mb-2 mt-5 text-sm font-semibold first:mt-0">{children}</h3>;
 const shout = (err: unknown) => toast.error(apiErrorMessage(err));
 
@@ -24,16 +24,16 @@ function Discover() {
   const others = (suggested.data ?? []).filter((p) => !pastIds.has(p.id));
   if (past.isPending || suggested.isPending) return <ListSkeleton rows={3} testId="people-discover-loading" />;
   return (
-    <div className="grid gap-5" data-testid="people-discover">
+    <div className="grid grid-cols-1 gap-5" data-testid="people-discover">
       <p className="text-sm text-ink-muted">Find travellers by name or username. Email addresses are never searched or shown.</p>
       {!!past.data?.length && (
-        <section className="grid gap-2">
+        <section className="grid grid-cols-1 gap-2">
           <h2 className="text-sm font-semibold">From your trips</h2>
           <List testId="people-co-travellers">{past.data.map((p) => <TravellerRow key={p.id} person={p} />)}</List>
         </section>
       )}
       {!!others.length && (
-        <section className="grid gap-2">
+        <section className="grid grid-cols-1 gap-2">
           <h2 className="text-sm font-semibold">Travellers like you</h2>
           <List testId="people-suggested">{others.map((p) => <TravellerRow key={p.id} person={p} />)}</List>
         </section>
@@ -52,7 +52,7 @@ function FindTab() {
   }, [typed]);
   const { data, isFetching, isError } = usePeopleSearch(q);
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <div className="relative">
         <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
         <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Search by name or username" className="h-11 rounded-xl pl-9" aria-label="Search for travellers" data-testid="people-search-input" />
@@ -79,7 +79,7 @@ function FriendsTab() {
   if (!data.length) return <EmptyState icon={Users} title="No friends yet" body="Find someone who loves the kind of travel you do, and say hello." testId="friends-empty" />;
   const shown = data.filter((f: TravellerCard) => `${f.name} ${f.username}`.toLowerCase().includes(q.toLowerCase()));
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       {data.length > 5 && <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your friends" className="h-10 rounded-xl" aria-label="Search your friends" data-testid="friends-search-input" />}
       <List testId="friends-list">
         {shown.map((f) => <TravellerRow key={f.id} person={f} actions={<Button variant="outline" className="rounded-xl" onClick={() => void social.removeFriend(f.id).then(() => toast.success("Friend removed"), shout)} data-testid={`friend-remove-${f.username}`}>Remove</Button>} />)}

@@ -9,11 +9,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Avatar, ConfirmDialog, EmptyState, Field, Progress, RatesCredit, Stat } from "@/components/common";
+import { Avatar, BudgetBar, ConfirmDialog, EmptyState, Field, RatesCredit, Stat } from "@/components/common";
 import { useTripAccess } from "@/lib/access";
 import { rateBetween, useExchangeRates } from "@/lib/rates";
 import { actions, saved, useApp } from "@/lib/store";
-import { balances, CATEGORY_COLOR, CATEGORY_LABEL, CURRENCIES, equalShares, fmtDate, hasAmounts, money, round2, suggestTransfers, todayISO, totalSpent, uid } from "@/lib/format";
+import { balances, CATEGORY_COLOR, CATEGORY_LABEL, CURRENCIES, equalShares, fmtDate, hasAmounts, money, moneyWhole, round2, suggestTransfers, todayISO, totalSpent, uid } from "@/lib/format";
 import type { Expense, ExpenseCategory, Trip } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useQuickAdd } from "@/lib/quickAdd";
@@ -243,10 +243,10 @@ export default function ExpensesTab({ trip }: { trip: Trip }) {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Total budget" value={trip.budget ? money(trip.budget, c) : "-"} testId="expenses-stat-budget" />
-        <Stat label="Spent" value={<span data-testid="expenses-total-spent">{money(spent, c)}</span>} hint={trip.budget ? <Progress value={(spent / trip.budget) * 100} className="mt-1.5" tone={spent > trip.budget ? "coral" : "forest"} /> : `${trip.expenses.length} expenses`} testId="expenses-stat-spent" />
-        <Stat label="Remaining" value={<span className={cn(trip.budget && spent > trip.budget && "text-destructive")} data-testid="expenses-remaining">{trip.budget ? money(trip.budget - spent, c) : "-"}</span>} hint={trip.budget && spent > trip.budget ? "Over budget" : "Left to spend"} testId="expenses-stat-remaining" />
-        <Stat label="Your share" value={money(myShare, c)} hint={`Avg ${money(round2(spent / Math.max(1, trip.members.length)), c)} / person`} testId="expenses-stat-my-share" />
+        <Stat label="Total budget" value={trip.budget ? moneyWhole(trip.budget, c) : "-"} testId="expenses-stat-budget" />
+        <Stat label="Spent" value={<span data-testid="expenses-total-spent">{moneyWhole(spent, c)}</span>} hint={trip.budget ? <BudgetBar spent={spent} budget={trip.budget} currency={c} className="mt-1.5" testId="expenses-budget-bar" /> : `${trip.expenses.length} expenses`} testId="expenses-stat-spent" />
+        <Stat label="Remaining" value={<span className={cn(trip.budget && spent > trip.budget && "text-destructive")} data-testid="expenses-remaining">{trip.budget ? (spent > trip.budget ? `${moneyWhole(spent - trip.budget, c)} over` : moneyWhole(trip.budget - spent, c)) : "-"}</span>} hint={trip.budget && spent > trip.budget ? "Over budget" : "Left to spend"} testId="expenses-stat-remaining" />
+        <Stat label="Your share" value={moneyWhole(myShare, c)} hint={`Avg ${moneyWhole(spent / Math.max(1, trip.members.length), c)} / person`} testId="expenses-stat-my-share" />
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.4fr_1fr]">

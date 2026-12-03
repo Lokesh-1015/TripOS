@@ -8,7 +8,7 @@ import { AvatarStack, EmptyState, PageHeader, StatusBadge } from "@/components/c
 import { TripCard } from "@/components/TripCard";
 import { Invitations } from "@/components/Invitations";
 import { useApp } from "@/lib/store";
-import { fmtRange, money, totalSpent, tripStatus } from "@/lib/format";
+import { fmtRange, moneyWhole, totalSpent, tripStatus } from "@/lib/format";
 import type { TripStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -45,7 +45,7 @@ export default function Trips() {
       <PageHeader
         title="My Trips"
         subtitle="Every trip you're planning, on, or reminiscing about."
-        actions={<Link to="/app/trips/new" className={cn(buttonVariants(), "h-10 rounded-xl bg-coral text-white hover:bg-[#e97a56] lg:hidden")} data-testid="trips-create-button"><Plus className="size-4" /> Create trip</Link>}
+        actions={<Link to="/app/trips/new" className={cn(buttonVariants(), "h-10 rounded-xl lg:hidden")} data-testid="trips-create-button"><Plus className="size-4" /> Create trip</Link>}
       />
       <Invitations testId="trips-invitations" prefix="trips" />
       <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center">
@@ -61,19 +61,20 @@ export default function Trips() {
             </button>
           ))}
         </div>
-        <div className="flex gap-2 lg:ml-auto">
+        {/* On phones the search gets a full row, with the view and sort below it, so nothing is cut off. */}
+        <div className="flex flex-wrap gap-2 sm:flex-nowrap lg:ml-auto">
           <div className="inline-flex shrink-0 rounded-xl border border-line bg-card p-1" role="group" aria-label="View">
             {([["grid", LayoutGrid, "Grid view"], ["list", List, "List view"]] as const).map(([k, I, label]) => (
               <button key={k} onClick={() => setParam("view", k === "grid" ? "" : k)} className={cn("grid size-8 place-items-center rounded-lg transition-colors", view === k ? "bg-forest text-white" : "text-ink-muted hover:text-ink")} aria-label={label} aria-pressed={view === k} data-testid={`trips-view-${k}`}><I className="size-4" /></button>
             ))}
           </div>
-          <label className="relative min-w-0 flex-1 lg:w-64">
+          <label className="relative order-first w-full min-w-0 sm:order-none sm:w-auto sm:flex-1 lg:w-64">
             <span className="sr-only">Search trips</span>
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-            <Input value={q} onChange={(e) => setParam("q", e.target.value)} placeholder="Filter my trips by name, place or person" aria-label="Filter my trips" className="h-10 rounded-xl pl-9" data-testid="trips-search-input" />
+            <Input value={q} onChange={(e) => setParam("q", e.target.value)} placeholder="Search by name, place or person" aria-label="Filter my trips" className="h-10 rounded-xl pl-9" data-testid="trips-search-input" />
           </label>
           <Select value={sort} onValueChange={(v) => setParam("sort", v)}>
-            <SelectTrigger className="h-10 w-36 shrink-0 rounded-xl sm:w-44" aria-label="Sort trips" data-testid="trips-sort-select"><SelectValue>{(v) => SORTS[v as string]}</SelectValue></SelectTrigger>
+            <SelectTrigger className="h-10 min-w-0 flex-1 rounded-xl sm:w-44 sm:flex-none" aria-label="Sort trips" data-testid="trips-sort-select"><SelectValue>{(v) => SORTS[v as string]}</SelectValue></SelectTrigger>
             <SelectContent>{Object.entries(SORTS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
           </Select>
         </div>
@@ -83,7 +84,7 @@ export default function Trips() {
           icon={MapIcon}
           title={q ? `No trips match “${q}”` : "No trips here yet"}
           body={q ? "Try a different search or clear the filters." : "Create a trip and invite your crew to start planning."}
-          action={<Link to="/app/trips/new" className={cn(buttonVariants(), "rounded-xl bg-coral text-white hover:bg-[#e97a56]")} data-testid="trips-empty-create">Create trip</Link>}
+          action={<Link to="/app/trips/new" className={cn(buttonVariants(), "rounded-xl")} data-testid="trips-empty-create">Create trip</Link>}
           testId="trips-empty-state"
         />
       ) : view === "list" ? (
@@ -96,7 +97,7 @@ export default function Trips() {
                   <span className="block truncate font-medium">{t.name}</span>
                   <span className="block truncate text-xs text-ink-muted">{t.destination} · {fmtRange(t.startDate, t.endDate)}</span>
                 </span>
-                <span className="num hidden text-sm text-ink-muted md:block">{money(totalSpent(t), t.currency)}{t.budget ? ` of ${money(t.budget, t.currency)}` : ""}</span>
+                <span className="num hidden text-sm text-ink-muted md:block">{moneyWhole(totalSpent(t), t.currency)}{t.budget ? ` of ${moneyWhole(t.budget, t.currency)}` : ""}</span>
                 <span className="hidden sm:block"><AvatarStack people={t.members} size={26} max={3} /></span>
                 <StatusBadge status={tripStatus(t)} />
               </Link>

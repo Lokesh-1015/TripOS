@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { ArrowLeft, CalendarDays, FileText, Home, Images, ListTodo, Map as MapIcon, MessagesSquare, MoreHorizontal, Package, Plus, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -26,10 +26,23 @@ export function TripMobileBar({ tripId, tab, canContribute }: { tripId: string; 
   const quick = canContribute ? QUICK_ADD[tab] : undefined;
   const inMore = MORE.some(([k]) => k === tab);
   const add = () => quick && navigate(`${path(quick.tab)}?new=1`, { replace: quick.tab === tab });
+  // The + steps aside while scrolling down, so it never sits on what's being read, and comes back on the way up.
+  const [tucked, setTucked] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const atEnd = window.innerHeight + y >= document.documentElement.scrollHeight - 8;
+      if (Math.abs(y - last) > 6) setTucked(y > last && y > 80 && !atEnd);
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   return (
     <>
       {quick && (
-        <button onClick={add} className="fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 grid size-14 place-items-center rounded-2xl bg-coral text-white shadow-lg shadow-coral/30 transition-transform active:scale-95 lg:hidden" aria-label={quick.label} data-testid="trip-quick-add">
+        <button onClick={add} className={cn("fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 grid size-14 place-items-center rounded-2xl bg-coral text-white shadow-lg shadow-coral/30 transition-transform duration-200 active:scale-95 lg:hidden", tucked && "translate-x-24")} aria-label={quick.label} data-testid="trip-quick-add" data-tucked={tucked || undefined}>
           <Plus className="size-6" />
         </button>
       )}

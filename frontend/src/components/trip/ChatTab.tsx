@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { format, parseISO } from "date-fns";
 import { Link } from "react-router-dom";
-import { FileText, ImagePlus, MapPin, Navigation, Paperclip, Pin, PinOff, Search, Send, Vote } from "lucide-react";
+import { FileText, ImagePlus, MapPin, Navigation, Paperclip, Pin, PinOff, Plus, Search, Send, Vote } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,6 +53,25 @@ export default function ChatTab({ trip }: { trip: Trip }) {
   const [text, setText] = useState("");
   const [poll, setPoll] = useState(false);
   const [locOpen, setLocOpen] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
+  // On phones the chat fills the screen down to the bottom bar, so the message box never scrolls away.
+  // Banners above it change in height, so it's measured rather than guessed.
+  const panelRef = useRef<HTMLElement>(null);
+  const [phoneHeight, setPhoneHeight] = useState<number>();
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = panelRef.current;
+      if (!el || window.innerWidth >= 1024) return setPhoneHeight(undefined);
+      const bar = document.querySelector<HTMLElement>('[data-testid="trip-mobile-bar"]')?.offsetHeight ?? 64;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      setPhoneHeight(Math.max(320, Math.round(window.innerHeight - top - bar - 12)));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    const observer = new ResizeObserver(fit);
+    observer.observe(document.body);
+    return () => { window.removeEventListener("resize", fit); observer.disconnect(); };
+  }, []);
   const [placeQuery, setPlaceQuery] = useState("");
   const [results, setResults] = useState<PlaceResult[]>();
   const [searching, setSearching] = useState(false);
@@ -117,10 +136,35 @@ export default function ChatTab({ trip }: { trip: Trip }) {
     setText("");
   };
 
+  // Searching and choosing a place to share, used by the desktop button and the phone's "+" menu.
+  const shareLocation = (m: Omit<Message, "id" | "authorId" | "at">) => { post(m); setResults(undefined); setPlaceQuery(""); setLocOpen(false); setAttachOpen(false); };
+  const locationPicker = (
+    <>
+          <form className="flex gap-1 p-1" onSubmit={(e) => { e.preventDefault(); void findPlaces(); }}>
+            <Input value={placeQuery} onChange={(e) => setPlaceQuery(e.target.value)} placeholder="Search for a place" className="h-8" aria-label="Search for a place" data-testid="chat-location-search" />
+            <Button type="submit" size="icon-sm" variant="outline" disabled={searching || placeQuery.trim().length < 2} aria-label="Search" data-testid="chat-location-search-button"><Search className="size-3.5" /></Button>
+          </form>
+          {searchError && <p className="px-2 py-1.5 text-xs text-destructive" role="alert">{searchError}</p>}
+          {results?.length === 0 && <p className="px-2 py-1.5 text-xs text-ink-muted" data-testid="chat-location-no-results">No places found</p>}
+          {results?.map((r) => (
+            <button key={`${r.lat},${r.lng}`} className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted" onClick={() => shareLocation({ kind: "location", text: "", place: r })} data-testid="chat-location-result">
+              <MapPin className="mt-0.5 size-3.5 shrink-0 text-forest" /> <span className="min-w-0"><span className="block truncate">{r.name}</span><span className="block truncate text-xs text-ink-muted">{r.address}</span></span>
+            </button>
+          ))}
+          <p className="px-2 py-1.5 text-xs font-medium text-ink-muted">Saved places</p>
+          {trip.places.length === 0 && <p className="px-2 py-3 text-sm text-ink-muted">No saved places yet - add some on the Map tab.</p>}
+          {trip.places.map((p) => (
+            <button key={p.id} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted" onClick={() => shareLocation({ kind: "location", text: "", placeId: p.id })} data-testid={`chat-share-place-${p.id}`}>
+              <MapPin className="size-3.5" style={{ color: PLACE_META[p.type].color }} /> {p.name}
+            </button>
+          ))}
+    </>
+  );
+
   let lastDay = "";
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
-      <section className="flex h-[min(680px,calc(100dvh-220px))] min-h-[460px] flex-col overflow-hidden rounded-2xl border border-line bg-card" data-testid="chat-panel">
+      <section ref={panelRef} style={phoneHeight ? { height: phoneHeight } : undefined} className="flex h-[calc(100dvh-17.5rem-env(safe-area-inset-bottom))] min-h-[320px] flex-col overflow-hidden rounded-2xl border border-line bg-card lg:h-[min(680px,calc(100dvh-220px))] lg:min-h-[460px]" data-testid="chat-panel">
         {pinned.length > 0 && (
           <div className="flex items-center gap-2 border-b bg-sage/50 px-4 py-2.5 text-sm" data-testid="chat-pinned-bar">
             <Pin className="size-4 shrink-0 text-forest" />
@@ -190,33 +234,30 @@ export default function ChatTab({ trip }: { trip: Trip }) {
           <div ref={endRef} />
         </div>
         {!canContribute ? <p className="border-t p-3 text-center text-sm text-ink-muted" data-testid="chat-read-only">Viewers can read the chat but not post.</p> : <form className="flex items-center gap-1.5 border-t p-3" onSubmit={(e) => { e.preventDefault(); send(); }}>
+          {/* Phones: one "+" for photo, file, poll and location, so the message box gets the room. */}
+          <Popover open={attachOpen} onOpenChange={setAttachOpen}>
+            <PopoverTrigger className="grid size-10 shrink-0 place-items-center rounded-xl text-ink transition-colors hover:bg-muted sm:hidden" aria-label="Attach" data-testid="chat-attach-menu-button"><Plus className="size-5" /></PopoverTrigger>
+            <PopoverContent align="start" side="top" className="w-72 p-1" data-testid="chat-attach-menu">
+              <div className="grid grid-cols-3 gap-1 p-1">
+                <button type="button" className="flex flex-col items-center gap-1 rounded-lg p-2.5 text-xs hover:bg-muted" onClick={() => { setAttachOpen(false); imgRef.current?.click(); }} data-testid="chat-attach-menu-image"><ImagePlus className="size-5" /> Photo</button>
+                <button type="button" className="flex flex-col items-center gap-1 rounded-lg p-2.5 text-xs hover:bg-muted" onClick={() => { setAttachOpen(false); fileRef.current?.click(); }} data-testid="chat-attach-menu-file"><Paperclip className="size-5" /> File</button>
+                <button type="button" className="flex flex-col items-center gap-1 rounded-lg p-2.5 text-xs hover:bg-muted" onClick={() => { setAttachOpen(false); setPoll(true); }} data-testid="chat-attach-menu-poll"><Vote className="size-5" /> Poll</button>
+              </div>
+              {canShareLocation && <div className="border-t pt-1"><p className="px-2 pt-1.5 text-xs font-semibold">Share a location</p>{locationPicker}</div>}
+            </PopoverContent>
+          </Popover>
+          <div className="hidden items-center gap-1.5 sm:flex">
           <Tip label="Share photo"><Button type="button" variant="ghost" size="icon" onClick={() => imgRef.current?.click()} aria-label="Attach image" data-testid="chat-attach-image-button"><ImagePlus className="size-4" /></Button></Tip>
           <Tip label="Attach file"><Button type="button" variant="ghost" size="icon" onClick={() => fileRef.current?.click()} aria-label="Attach file" data-testid="chat-attach-file-button"><Paperclip className="size-4" /></Button></Tip>
           <Tip label="Create poll"><Button type="button" variant="ghost" size="icon" onClick={() => setPoll(true)} aria-label="Create poll" data-testid="chat-poll-button"><Vote className="size-4" /></Button></Tip>
           {canShareLocation && <Popover open={locOpen} onOpenChange={setLocOpen}>
             <PopoverTrigger className="grid size-9 place-items-center rounded-lg text-ink transition-colors hover:bg-muted" aria-label="Share location" data-testid="chat-location-button"><MapPin className="size-4" /></PopoverTrigger>
             <PopoverContent align="start" side="top" className="w-64 p-1">
-              <form className="flex gap-1 p-1" onSubmit={(e) => { e.preventDefault(); void findPlaces(); }}>
-                <Input value={placeQuery} onChange={(e) => setPlaceQuery(e.target.value)} placeholder="Search for a place" className="h-8" aria-label="Search for a place" data-testid="chat-location-search" />
-                <Button type="submit" size="icon-sm" variant="outline" disabled={searching || placeQuery.trim().length < 2} aria-label="Search" data-testid="chat-location-search-button"><Search className="size-3.5" /></Button>
-              </form>
-              {searchError && <p className="px-2 py-1.5 text-xs text-destructive" role="alert">{searchError}</p>}
-              {results?.length === 0 && <p className="px-2 py-1.5 text-xs text-ink-muted" data-testid="chat-location-no-results">No places found</p>}
-              {results?.map((r) => (
-                <button key={`${r.lat},${r.lng}`} className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted" onClick={() => { post({ kind: "location", text: "", place: r }); setResults(undefined); setPlaceQuery(""); setLocOpen(false); }} data-testid="chat-location-result">
-                  <MapPin className="mt-0.5 size-3.5 shrink-0 text-forest" /> <span className="min-w-0"><span className="block truncate">{r.name}</span><span className="block truncate text-xs text-ink-muted">{r.address}</span></span>
-                </button>
-              ))}
-              <p className="px-2 py-1.5 text-xs font-medium text-ink-muted">Saved places</p>
-              {trip.places.length === 0 && <p className="px-2 py-3 text-sm text-ink-muted">No saved places yet - add some on the Map tab.</p>}
-              {trip.places.map((p) => (
-                <button key={p.id} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted" onClick={() => { post({ kind: "location", text: "", placeId: p.id }); setLocOpen(false); }} data-testid={`chat-share-place-${p.id}`}>
-                  <MapPin className="size-3.5" style={{ color: PLACE_META[p.type].color }} /> {p.name}
-                </button>
-              ))}
+              {locationPicker}
             </PopoverContent>
           </Popover>}
-          <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={`Message ${trip.name}…`} className="h-10 flex-1 rounded-xl" aria-label="Message" data-testid="chat-message-input" />
+          </div>
+          <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Message the crew…" className="h-10 min-w-0 flex-1 rounded-xl" aria-label="Message" data-testid="chat-message-input" />
           <Button type="submit" size="icon" className="size-10 rounded-xl" disabled={!text.trim()} aria-label="Send message" data-testid="chat-send-button"><Send className="size-4" /></Button>
           <input ref={imgRef} type="file" accept="image/*" className="sr-only" onChange={(e) => {
             const f = e.target.files?.[0]; e.target.value = "";

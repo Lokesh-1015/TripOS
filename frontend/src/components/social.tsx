@@ -39,7 +39,7 @@ export function TravellerRow({ person, actions }: { person: TravellerCard; actio
     person.location,
   ].filter(Boolean);
   return (
-    <div className="flex flex-wrap items-center gap-3 p-4" data-testid={`traveller-${person.username}`}>
+    <div className="flex min-w-0 items-center gap-3 p-4" data-testid={`traveller-${person.username}`}>
       <Link to={`/app/u/${person.username}`} className="flex min-w-0 flex-1 items-center gap-3" data-testid={`traveller-link-${person.username}`}>
         <Avatar person={person} size={44} ring={false} />
         <span className="min-w-0">
@@ -48,7 +48,7 @@ export function TravellerRow({ person, actions }: { person: TravellerCard; actio
           {common.length > 0 && <span className="mt-0.5 block truncate text-xs text-ink-muted">{common.join(" · ")}</span>}
         </span>
       </Link>
-      <div className="flex flex-wrap items-center gap-2">{actions ?? <FriendButton person={person} />}</div>
+      <div className="flex shrink-0 items-center gap-2">{actions ?? <FriendButton person={person} />}</div>
     </div>
   );
 }

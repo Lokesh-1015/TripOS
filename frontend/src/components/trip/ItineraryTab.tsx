@@ -11,11 +11,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Avatar, AvatarStack, EmptyState, Field, Tip } from "@/components/common";
 import { useTripAccess } from "@/lib/access";
 import { actions, saved } from "@/lib/store";
-import { ago, money, tripDays, uid } from "@/lib/format";
+import { ago, money, todayIndex, tripDays, tripStatus, uid } from "@/lib/format";
 import { overlapsWith } from "@/lib/planning";
 import { apiErrorMessage, uploadFile } from "@/lib/api";
 import type { Activity, ActivityType, Trip } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { FADE_RIGHT, useMoreToRight } from "@/lib/useMoreToRight";
 import { useQuickAdd } from "@/lib/quickAdd";
 
 const ACTIVITY_TYPES: Record<ActivityType, { label: string; icon: typeof Flag }> = {
@@ -118,9 +119,18 @@ function ActivityDialog({ trip, value, onClose }: { trip: Trip; value: Activity 
 }
 
 export default function ItineraryTab({ trip }: { trip: Trip }) {
+  const [daysRef, moreDays] = useMoreToRight<HTMLElement>();
   const { canContribute } = useTripAccess(trip);
   const days = tripDays(trip);
-  const [day, setDay] = useState(0);
+  // During the trip, Plan opens on today.
+  const [day, setDay] = useState(() => (tripStatus(trip) === "ongoing" ? todayIndex(trip) : 0));
+  // Bring the open day into view in the sideways strip, so "today" isn't hidden off the edge.
+  useEffect(() => {
+    const strip = daysRef.current;
+    const chip = strip?.querySelector<HTMLElement>(`[data-testid="itinerary-day-${day}"]`);
+    if (strip && chip && strip.scrollWidth > strip.clientWidth) strip.scrollTo({ left: chip.offsetLeft - strip.offsetLeft - 16 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [day]);
   useQuickAdd(() => canContribute && setEditing(blank(day, trip.members.map((m) => m.id))));
   const [editing, setEditing] = useState<Activity | null>(null);
   const [open, setOpen] = useState<string>();
@@ -154,9 +164,9 @@ export default function ItineraryTab({ trip }: { trip: Trip }) {
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[220px_1fr]">
       {/* Day navigation */}
-      <nav className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-col lg:px-0" aria-label="Trip days" data-testid="itinerary-day-nav">
+      <nav ref={daysRef} className={cn("no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-col lg:px-0 lg:[mask-image:none]", moreDays && FADE_RIGHT)} aria-label="Trip days" data-testid="itinerary-day-nav" data-more={moreDays || undefined}>
         {Array.from({ length: days }, (_, i) => {
           const date = addDays(parseISO(trip.startDate), i);
           const n = trip.activities.filter((a) => a.day === i).length;
