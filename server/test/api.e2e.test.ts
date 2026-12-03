@@ -215,6 +215,40 @@ describe("concurrent users", () => {
     expect((await member.c.req("POST", `/trips/${tripId}/polls/${pollId}/vote`, { optionId: a })).status).toBe(409);
   });
 
+  it("lets a poll's creator or an admin edit it, keeping votes on options that stay", async () => {
+    const pollId = id("poll");
+    const [a, b, c] = [id("o"), id("o"), id("o")];
+    const url = `/trips/${tripId}/polls/${pollId}`;
+    await member.c.req("PUT", url, { question: "Dinner where?", category: "restaurant", options: [{ id: a, label: "Cafe" }, { id: b, label: "Dhaba" }] });
+    await owner.c.req("POST", `${url}/vote`, { optionId: a });
+    await member.c.req("POST", `${url}/vote`, { optionId: b });
+    const edited = { question: "Dinner where tonight?", category: "restaurant", options: [{ id: a, label: "Rooftop cafe" }, { id: c, label: "Food street" }] };
+    expect((await viewer.c.req("PUT", url, edited)).status).toBe(403);
+    expect((await member.c.req("PUT", url, edited)).status).toBe(200);
+    let poll = (await owner.c.req("GET", `/trips/${tripId}`)).body.polls.find((p: { id: string }) => p.id === pollId);
+    expect(poll.question).toBe("Dinner where tonight?");
+    expect(poll.options.map((o: { id: string; label: string; votes: string[] }) => [o.id, o.label, o.votes])).toEqual([[a, "Rooftop cafe", [owner.user.id]], [c, "Food street", []]]);
+    // An admin (here the owner) can edit someone else's poll; another member can't.
+    expect((await owner.c.req("PUT", url, { ...edited, question: "Dinner, final answer?" })).status).toBe(200);
+    poll = (await owner.c.req("GET", `/trips/${tripId}`)).body.polls.find((p: { id: string }) => p.id === pollId);
+    expect(poll.question).toBe("Dinner, final answer?");
+    expect(poll.options[0].votes).toEqual([owner.user.id]);
+  });
+
+  it("lets only a poll's creator or an admin stop or delete it", async () => {
+    const pollId = id("poll");
+    const options = [{ id: id("o"), label: "Yes" }, { id: id("o"), label: "No" }];
+    const url = `/trips/${tripId}/polls/${pollId}`;
+    await owner.c.req("PUT", url, { question: "Rent bikes?", category: "activity", options });
+    expect((await member.c.req("PUT", url, { question: "Rent bikes?", category: "activity", options, closed: true })).status).toBe(403);
+    expect((await member.c.req("DELETE", url)).status).toBe(403);
+    expect((await viewer.c.req("DELETE", url)).status).toBe(403);
+    expect((await owner.c.req("PUT", url, { question: "Rent bikes?", category: "activity", options, closed: true })).status).toBe(200);
+    expect((await owner.c.req("DELETE", url)).status).toBe(200);
+    const polls = (await owner.c.req("GET", `/trips/${tripId}`)).body.polls;
+    expect(polls.some((p: { id: string }) => p.id === pollId)).toBe(false);
+  });
+
   it("refuses a stale edit instead of silently overwriting", async () => {
     const taskId = id("task");
     await owner.c.req("PUT", `/trips/${tripId}/tasks/${taskId}`, taskBody(owner.user.id));

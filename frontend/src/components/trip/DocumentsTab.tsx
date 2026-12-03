@@ -82,7 +82,7 @@ export default function DocumentsTab({ trip }: { trip: Trip }) {
       <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4 sm:flex-row sm:items-center">
         <div className="flex rounded-xl bg-muted p-1 sm:inline-flex" role="tablist">
           {([["shared", "Shared with trip", Users], ["private", "Private to me", Lock]] as const).map(([k, l, I]) => (
-            <button key={k} role="tab" aria-selected={vis === k} onClick={() => setVis(k)} className={cn("flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-2 py-2 text-sm font-medium transition-colors sm:flex-none sm:px-3.5", vis === k ? "bg-card text-forest shadow-sm" : "text-ink-muted hover:text-ink")} data-testid={`documents-visibility-${k}`}>
+            <button key={k} role="tab" aria-selected={vis === k} onClick={() => setVis(k)} className={cn("flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-center text-sm font-medium leading-tight transition-colors min-[360px]:whitespace-nowrap sm:flex-none sm:gap-2 sm:px-3.5", vis === k ? "bg-card text-forest shadow-sm" : "text-ink-muted hover:text-ink")} data-testid={`documents-visibility-${k}`}>
               <I className="size-4" /> {l}
             </button>
           ))}

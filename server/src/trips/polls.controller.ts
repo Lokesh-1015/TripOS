@@ -6,7 +6,7 @@ import { canContribute, canManageOwnContent } from "../authz/trip-policies.js";
 import type { TripActor } from "../authz/trip-roles.js";
 import { toMinor } from "../common/money.js";
 import { clientId, money, parse, shortText } from "../common/validation.js";
-import type { User } from "../generated/prisma/client.js";
+import type { Prisma, User } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { TripWriter } from "./trip-writer.service.js";
 
@@ -36,6 +36,37 @@ export function pollData(p: z.output<typeof pollBody>, tripId: string, createdBy
   };
 }
 
+type ExistingPoll = { id: string; question: string; category: string; options: { id: string; label: string; image: string | null; description: string | null; costMinor: number | null }[] };
+type PollInput = z.output<typeof pollBody>;
+
+const optionFields = (o: PollInput["options"][number]) => ({ label: o.label, image: o.image ?? null, description: o.description ?? null, costMinor: o.cost === undefined ? null : toMinor(o.cost) });
+
+/** True when the question, type or options differ from what's stored. Closing or reopening alone isn't an edit. */
+export function pollEdited(existing: ExistingPoll, input: PollInput) {
+  if (existing.question !== input.question || existing.category !== input.category) return true;
+  if (existing.options.length !== input.options.length) return true;
+  return input.options.some((o, i) => {
+    const old = existing.options[i];
+    const next = optionFields(o);
+    return old.id !== o.id || old.label !== next.label || old.image !== next.image || old.description !== next.description || old.costMinor !== next.costMinor;
+  });
+}
+
+/**
+ * Saves an edit by its creator or an admin. Options keep their ids, so votes on options that stay are kept;
+ * removing an option removes its votes (the database cascades them).
+ */
+async function applyPollEdit(tx: Prisma.TransactionClient, existing: ExistingPoll, input: PollInput) {
+  const keep = new Set(input.options.map((o) => o.id));
+  const known = new Set(existing.options.map((o) => o.id));
+  await tx.poll.update({ where: { id: existing.id }, data: { question: input.question, category: input.category } });
+  await tx.pollOption.deleteMany({ where: { pollId: existing.id, id: { notIn: [...keep] } } });
+  for (const [position, o] of input.options.entries()) {
+    if (known.has(o.id)) await tx.pollOption.update({ where: { id: o.id }, data: { ...optionFields(o), position } });
+    else await tx.pollOption.create({ data: { id: o.id, pollId: existing.id, ...optionFields(o), position } });
+  }
+}
+
 // `selected` states the intended result, so a retried request can't undo itself. Without it the vote toggles.
 const voteBody = z.object({ optionId: z.string(), selected: z.boolean().optional() });
 
@@ -51,7 +82,7 @@ export class PollsController {
   @Put(":id")
   async upsert(@Param("tripId") tripId: string, @Param("id") id: string, @Actor() actor: TripActor, @CurrentUser() user: User, @Body() body: unknown) {
     const input = parse(pollBody, { ...(body as object), id });
-    const existing = await this.prisma.poll.findUnique({ where: { id } });
+    const existing = await this.prisma.poll.findUnique({ where: { id }, include: { options: { orderBy: { position: "asc" } } } });
     if (existing && existing.tripId !== tripId) throw new ConflictException({ message: "Please try again" });
     if (existing) enforce(canManageOwnContent(actor, existing.createdBy, "poll"));
     else enforce(canContribute(actor));
@@ -60,9 +91,15 @@ export class PollsController {
         await tx.poll.create({ data: pollData(input, tripId, user.id) });
         await log(`started a poll “${input.question}”`, "vote");
         await notify({ kind: "vote", title: `New poll in ${tripName}`, body: input.question, link: `/app/trips/${tripId}` });
-      } else if (existing.closed !== input.closed) {
+        return;
+      }
+      if (pollEdited(existing, input)) {
+        await applyPollEdit(tx, existing, input);
+        await log(`edited the poll “${input.question}”`, "vote");
+      }
+      if (existing.closed !== input.closed) {
         await tx.poll.update({ where: { id }, data: { closed: input.closed } });
-        await log(`${input.closed ? "closed" : "reopened"} the poll “${existing.question}”`, "vote");
+        await log(`${input.closed ? "closed" : "reopened"} the poll “${input.question}”`, "vote");
       }
     });
     return { ok: true };
@@ -101,8 +138,9 @@ export class PollsController {
     const poll = await this.prisma.poll.findFirst({ where: { id, tripId } });
     if (!poll) return { ok: true };
     enforce(canManageOwnContent(actor, poll.createdBy, "poll"));
-    await this.writer.run(tripId, user.id, async ({ tx }) => {
+    await this.writer.run(tripId, user.id, async ({ tx, log }) => {
       await tx.poll.delete({ where: { id } });
+      await log(`deleted the poll “${poll.question}”`, "vote");
     });
     return { ok: true };
   }

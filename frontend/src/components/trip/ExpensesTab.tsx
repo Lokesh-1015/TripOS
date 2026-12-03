@@ -295,10 +295,10 @@ export default function ExpensesTab({ trip }: { trip: Trip }) {
 
         {/* Charts */}
         <section className="grid min-w-0 grid-cols-1 gap-6">
-          <div className="rounded-2xl border border-line bg-card p-5" data-testid="expenses-category-chart">
+          <div className="@container rounded-2xl border border-line bg-card p-5" data-testid="expenses-category-chart">
             <h2 className="text-base font-semibold">By category</h2>
             {byCat.length === 0 ? <p className="py-10 text-center text-sm text-ink-muted">No spending yet</p> : (
-              <div className="mt-2 flex items-center gap-4">
+              <div className="mt-2 flex flex-col items-center gap-4 @[24rem]:flex-row">
                 <div className="size-36 shrink-0">
                   <ResponsiveContainer>
                     <PieChart>
@@ -309,9 +309,9 @@ export default function ExpensesTab({ trip }: { trip: Trip }) {
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
-                <ul className="grid min-w-0 flex-1 gap-1.5 text-sm">
+                <ul className="grid min-w-0 flex-1 gap-1.5 self-stretch text-sm @[24rem]:self-auto">
                   {byCat.map((x) => (
-                    <li key={x.key} className="flex items-center gap-2"><span className="size-2.5 rounded-full" style={{ background: CATEGORY_COLOR[x.key] }} /><span className="flex-1 text-ink-muted">{x.name}</span><span className="num font-medium">{money(x.value, c)}</span></li>
+                    <li key={x.key} className="flex items-center gap-2"><span className="size-2.5 shrink-0 rounded-full" style={{ background: CATEGORY_COLOR[x.key] }} /><span className="min-w-0 flex-1 truncate text-ink-muted">{x.name}</span><span className="num shrink-0 font-medium">{money(x.value, c)}</span></li>
                   ))}
                 </ul>
               </div>

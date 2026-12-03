@@ -3,7 +3,7 @@ import { PageLoading } from "@/components/PageLoading";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import {
-  Compass, Flag, Newspaper, Users, FileText, HelpCircle, Home, Images, LogOut, Map as MapIcon, Menu, Plus, Receipt, Search, Settings, CheckSquare, ChevronsUpDown, User,
+  Compass, Flag, Newspaper, Users, FileText, HelpCircle, Home, Images, LogOut, Map as MapIcon, Menu, MoreHorizontal, Plus, Receipt, Search, Settings, CheckSquare, ChevronsUpDown, User,
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiErrorMessage } from "@/lib/api";
@@ -33,6 +33,17 @@ const NAV = [
   { to: "/app/tasks", label: "Tasks", icon: CheckSquare },
   { to: "/app/memories", label: "Memories", icon: Images },
   { to: "/app/documents", label: "Shared Documents", icon: FileText },
+  { to: "/app/settings", label: "Settings", icon: Settings },
+];
+
+/** Everything not in the phone's bottom bar, one tap away under "More". */
+const MORE = [
+  { to: "/app/feed", label: "Feed", icon: Newspaper },
+  { to: "/app/people", label: "People", icon: Users },
+  { to: "/app/expenses", label: "Expenses", icon: Receipt },
+  { to: "/app/tasks", label: "Tasks", icon: CheckSquare },
+  { to: "/app/memories", label: "Memories", icon: Images },
+  { to: "/app/documents", label: "Documents", icon: FileText },
   { to: "/app/settings", label: "Settings", icon: Settings },
 ];
 
@@ -140,6 +151,7 @@ export default function AppShell() {
   const navigate = useNavigate();
   const reduce = useReducedMotion();
   const [drawer, setDrawer] = useState(false);
+  const [more, setMore] = useState(false);
   const [help, setHelp] = useState(false);
   const [whatsNew, setWhatsNew] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -233,8 +245,7 @@ export default function AppShell() {
               { to: "/app", label: "Home", icon: Home, end: true },
               { to: "/app/trips", label: "Trips", icon: MapIcon },
               { to: "/app/trips/new", label: "Create", icon: Plus, primary: true },
-              { to: "/app/expenses", label: "Expenses", icon: Receipt },
-              { to: "/app/memories", label: "Memories", icon: Images },
+              { to: "/app/explore", label: "Explore", icon: Compass },
             ].filter(({ primary }) => !(primary && location.pathname === "/app/trips/new")).map(({ to, label, icon: Icon, end, primary }) =>
               primary ? (
                 <Link key={to} to={to} className="mx-auto grid size-12 -translate-y-3 place-items-center rounded-2xl bg-coral text-white shadow-lg shadow-coral/30 transition-transform active:scale-95" aria-label="Create trip" data-testid="mobile-nav-create">
@@ -245,7 +256,7 @@ export default function AppShell() {
                   key={to}
                   to={to}
                   end={end || to === "/app/trips"}
-                  className={({ isActive }) => cn("flex flex-col items-center gap-1 text-[11px] font-medium transition-colors", isActive ? "text-forest" : "text-ink-muted")}
+                  className={({ isActive }) => cn("flex min-w-0 flex-col items-center gap-1 text-[11px] font-medium transition-colors", isActive ? "text-forest" : "text-ink-muted")}
                   data-testid={`mobile-nav-${label.toLowerCase()}`}
                 >
                   <Icon className="size-5" />
@@ -253,8 +264,35 @@ export default function AppShell() {
                 </NavLink>
               ),
             )}
+            <button
+              onClick={() => setMore(true)}
+              className={cn("flex min-w-0 flex-col items-center gap-1 text-[11px] font-medium transition-colors", MORE.some(({ to }) => location.pathname.startsWith(to)) ? "text-forest" : "text-ink-muted")}
+              aria-haspopup="dialog"
+              data-testid="mobile-nav-more"
+            >
+              <MoreHorizontal className="size-5" />
+              More
+            </button>
           </div>
         </nav>}
+
+        <Sheet open={more} onOpenChange={setMore}>
+          <SheetContent side="bottom" className="rounded-t-3xl pb-[calc(1rem+env(safe-area-inset-bottom))]" data-testid="mobile-more-sheet">
+            <SheetHeader><SheetTitle>More</SheetTitle></SheetHeader>
+            <div className="grid grid-cols-3 gap-2 px-4">
+              {MORE.map(({ to, label, icon: Icon }) => (
+                <NavLink key={to} to={to} onClick={() => setMore(false)} className={({ isActive }) => cn("flex flex-col items-center gap-2 rounded-2xl border p-3 text-center text-xs font-medium", isActive ? "border-forest bg-sage text-forest" : "border-line")} data-testid={`mobile-more-${label.toLowerCase().replace(/\s+/g, "-")}`}>
+                  <Icon className="size-5" />
+                  {label}
+                </NavLink>
+              ))}
+              <button onClick={() => { setMore(false); setHelp(true); }} className="flex flex-col items-center gap-2 rounded-2xl border border-line p-3 text-center text-xs font-medium" data-testid="mobile-more-help">
+                <HelpCircle className="size-5" />
+                Help
+              </button>
+            </div>
+          </SheetContent>
+        </Sheet>
 
         <Sheet open={drawer} onOpenChange={setDrawer}>
           <SheetContent side="left" className="w-[290px] border-0 bg-sidebar p-5 text-white" data-testid="mobile-drawer">
