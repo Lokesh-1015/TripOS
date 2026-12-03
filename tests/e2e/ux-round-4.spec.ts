@@ -150,3 +150,19 @@ test('the sign-in panel shows real totals from the server, not made-up numbers',
   await expect(page.getByTestId('auth-live-stats')).not.toContainText('lost tickets');
   await context.close();
 });
+
+test('the Google button fits a small phone instead of pushing the page sideways', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  await context.route('**/api/auth/config', (route) => route.fulfill({ json: { googleClientId: 'test-client-id' } }));
+  await context.route('**/accounts.google.com/gsi/client', (route) =>
+    route.fulfill({ contentType: 'text/javascript', body: `window.google = { accounts: { id: { initialize() {}, renderButton(el, o) { window.__googleWidth = o.width; const d = document.createElement('div'); d.style.width = o.width + 'px'; d.style.height = '40px'; el.appendChild(d); } } } };` }),
+  );
+  const page = await context.newPage();
+  for (const path of ['/login', '/signup']) {
+    await page.goto(path);
+    await page.getByTestId('google-signin').waitFor();
+    expect(await page.evaluate(() => (window as unknown as { __googleWidth: number }).__googleWidth)).toBeLessThanOrEqual(328);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), path).toBeLessThanOrEqual(0);
+  }
+  await context.close();
+});
