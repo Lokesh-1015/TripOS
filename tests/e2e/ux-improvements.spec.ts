@@ -144,9 +144,10 @@ test('trip dates are picked on one calendar that shows the length', async ({ bro
   await expect(page.getByTestId('date-range-summary')).toHaveText('Choose the start date');
   const start = daysFromNow(10);
   const end = daysFromNow(12);
-  await page.locator(`[data-day="${iso(start)}"] button`).click();
+  // Late in a month the same day can also show greyed out in the next month: the first one is the real one.
+  await page.locator(`[data-day="${iso(start)}"] button`).first().click();
   await expect(page.getByTestId('date-range-summary')).toHaveText('Now choose the end date');
-  await page.locator(`[data-day="${iso(end)}"] button`).click();
+  await page.locator(`[data-day="${iso(end)}"] button`).first().click();
   await expect(page.getByTestId('date-range-summary')).toHaveText('3 days · 2 nights');
   await expect(page.getByTestId('create-trip-start-date-input')).toHaveValue(iso(start));
   await expect(page.getByTestId('create-trip-end-date-input')).toHaveValue(iso(end));

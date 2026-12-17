@@ -15,6 +15,8 @@ import { CreatePostDialog } from "@/components/posts";
 import { tripDays, tripStatus, uid, todayISO } from "@/lib/format";
 import type { Photo, Trip } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useSmartAlbums } from "@/lib/smartAlbums/api";
+import { SmartAlbumsOffer, SmartAlbumsView, useSmartAlbumScanner } from "@/components/trip/SmartAlbums";
 
 const MAX_AT_ONCE = 20;
 const NONE = "none";
@@ -81,6 +83,11 @@ export default function MemoriesTab({ trip }: { trip: Trip }) {
   const [date, setDate] = useState<number | "all" | "other">("all");
   const [highlightsOnly, setHighlightsOnly] = useState(false);
   const [adding, setAdding] = useState<File[]>();
+  // Smart albums: everyone's photos by person, and the rest by scene, once a trip admin turns them on.
+  const { data: smart } = useSmartAlbums(trip.id);
+  const sorting = useSmartAlbumScanner(trip);
+  const [mode, setMode] = useState<"photos" | "people" | "places">("photos");
+  const showing = smart?.enabled ? mode : "photos";
   const tripLength = tripDays(trip);
   const dates = Array.from({ length: tripLength }, (_, d) => d);
   // A change to the trip's dates can leave photos beyond its last day. They stay easy to find.
@@ -128,6 +135,17 @@ export default function MemoriesTab({ trip }: { trip: Trip }) {
           </div>
         </Link>
       )}
+      <SmartAlbumsOffer trip={trip} />
+      {smart?.enabled && (
+        <div className="flex w-full gap-1 rounded-xl bg-muted p-1 sm:w-fit" role="tablist" aria-label="Memories view" data-testid="memories-modes">
+          {([["photos", "All photos"], ["people", "People"], ["places", "Places & things"]] as const).map(([k, l]) => (
+            <button key={k} role="tab" aria-selected={showing === k} onClick={() => setMode(k)} className={cn("min-h-10 flex-1 rounded-lg px-3 text-sm font-medium transition-colors sm:flex-none", showing === k ? "bg-card text-forest shadow-sm" : "text-ink-muted hover:text-ink")} data-testid={`memories-mode-${k}`}>{l}</button>
+          ))}
+        </div>
+      )}
+      {showing !== "photos" ? (
+        <SmartAlbumsView trip={trip} kind={showing === "people" ? "person" : "scene"} onOpenPhoto={setView} progress={sorting} />
+      ) : (<>
       <nav className="no-scrollbar flex gap-2 overflow-x-auto pb-1" aria-label="Trip dates" data-testid="memories-dates">
         <button onClick={() => setDate("all")} className={cn("flex w-24 shrink-0 flex-col justify-between rounded-2xl border p-3 text-left transition-colors", date === "all" ? "border-forest bg-forest text-white" : "border-line bg-card hover:border-forest/40")} data-testid="memories-date-all">
           <CalendarDays className="size-4" />
@@ -190,6 +208,7 @@ export default function MemoriesTab({ trip }: { trip: Trip }) {
         ))
       )}
 
+      </>)}
       <Dialog open={!!view} onOpenChange={(o) => !o && setView(undefined)}>
         <DialogContent className="max-w-3xl p-0 sm:max-w-3xl" data-testid="memory-lightbox">
           {view && (

@@ -34,6 +34,7 @@ import { LiveLocationController } from "./trips/live-location.controller.js";
 import { PlanningController } from "./trips/planning.controller.js";
 import { PollsController } from "./trips/polls.controller.js";
 import { SharingController } from "./trips/sharing.controller.js";
+import { SmartAlbumsController } from "./trips/smart-albums.controller.js";
 import { StateController } from "./trips/state.controller.js";
 import { TripWriter } from "./trips/trip-writer.service.js";
 import { InvitesController, TripsController } from "./trips/trips.controller.js";
@@ -65,6 +66,7 @@ import { InvitesController, TripsController } from "./trips/trips.controller.js"
     PostsController,
     LeaveController,
     StatsController,
+    SmartAlbumsController,
   ],
   providers: [{ provide: APP_GUARD, useClass: SessionGuard }, { provide: APP_FILTER, useClass: PrismaExceptionFilter }, AccountService, AuthService, EmailCheckService, FileStorage, GoogleAuthService, MailService, PostsService, RatesService, RemindersService, SocialService, TripAccessGuard, RealtimeGateway, TripWriter],
 })
