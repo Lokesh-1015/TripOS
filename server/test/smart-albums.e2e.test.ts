@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../src/generated/prisma/client.js";
-import { matchFaces } from "../src/trips/smart-albums.controller.js";
+import { matchFaces, NEW_PERSON, NOT_SURE } from "../src/trips/smart-albums.controller.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -75,6 +75,17 @@ describe("matching faces", () => {
     // Two faces that both look like person 0: only the closer one joins.
     expect(matchFaces([face(1), face(1)], people).filter((x) => x === 0)).toHaveLength(1);
   });
+
+  it("only files a side view when it's clearly one person, and never starts someone new from one", () => {
+    const people = [[face(1), face(1)], [face(2)]];
+    expect(matchFaces([face(1)], people, undefined, [true])).toEqual([0]);
+    expect(matchFaces([face(3)], people, undefined, [true])).toEqual([NOT_SURE]);
+    expect(matchFaces([face(3)], people, undefined, [false])).toEqual([NEW_PERSON]);
+    // Halfway between two people is not clearly either, though each alone would be close enough.
+    const between = face(1).map((x, i) => x + face(2)[i]);
+    expect(matchFaces([between], people, 0.3)).not.toEqual([NOT_SURE]);
+    expect(matchFaces([between], people, 0.3, [true])).toEqual([NOT_SURE]);
+  });
 });
 
 describe("smart albums", () => {
@@ -133,9 +144,76 @@ describe("smart albums", () => {
     expect((await member.req("POST", `/trips/${tripId}/smart-albums/scan`, { photoId: person.photoIds[0], faces: [{ box, embedding: [1, 2, 3] }] })).status).toBe(422);
   });
 
+  it("puts unclear side views under Not sure who, and lets members move faces and merge people", async () => {
+    const side = await photo();
+    const sideOfTwo = await photo();
+    const scanSide = (photoId: string, embedding: number[]) => member.req("POST", `/trips/${tripId}/smart-albums/scan`, { photoId, faces: [{ box, embedding, side: true }] });
+    expect((await scanSide(side, face(5))).status).toBe(200);
+    expect((await scanSide(sideOfTwo, face(2))).status).toBe(200);
+    let body = (await owner.req("GET", `/trips/${tripId}/smart-albums`)).body;
+    expect(body.people).toHaveLength(3);
+    expect(body.unsure.map((f: { photoId: string }) => f.photoId)).toEqual([side]);
+    const two = body.people.find((p: { photoIds: string[] }) => p.photoIds.includes(sideOfTwo));
+    expect(two).toBeTruthy();
+    expect(body.scenes.flatMap((s: { photoIds: string[] }) => s.photoIds)).not.toContain(side);
+
+    const faceId = body.unsure[0].id;
+    const move = (c: Client, to: string | null) => c.req("POST", `/trips/${tripId}/smart-albums/faces/${faceId}/move`, { to });
+    expect((await move(viewer, "new")).status).toBe(403);
+    expect((await move(member, "not-an-album")).status).toBe(404);
+    const made = await move(member, "new");
+    expect(made.status).toBe(200);
+    body = (await owner.req("GET", `/trips/${tripId}/smart-albums`)).body;
+    expect(body.unsure).toHaveLength(0);
+    const fresh = body.people.find((p: { id: string }) => p.id === made.body.albumId);
+    expect(fresh).toMatchObject({ name: "Person 4", photoIds: [side] });
+    expect(fresh.faces).toEqual([expect.objectContaining({ id: faceId, photoId: side })]);
+
+    // Moving its only face out removes the person.
+    expect((await move(member, null)).status).toBe(200);
+    body = (await owner.req("GET", `/trips/${tripId}/smart-albums`)).body;
+    expect(body.unsure).toHaveLength(1);
+    expect(await db.smartAlbum.count({ where: { id: made.body.albumId } })).toBe(0);
+
+    // Merging: everything moves over, and a name carries across to an unnamed person.
+    const again = (await move(member, "new")).body.albumId;
+    await member.req("PATCH", `/trips/${tripId}/smart-albums/${again}`, { name: "Kabir" });
+    const merge = (c: Client, from: string, into: string) => c.req("POST", `/trips/${tripId}/smart-albums/${from}/merge`, { into });
+    expect((await merge(viewer, again, two.id)).status).toBe(403);
+    expect((await merge(member, again, again)).status).toBe(409);
+    expect((await merge(member, again, "nobody")).status).toBe(404);
+    expect((await merge(member, again, two.id)).status).toBe(200);
+    body = (await owner.req("GET", `/trips/${tripId}/smart-albums`)).body;
+    expect(body.people).toHaveLength(3);
+    const merged = body.people.find((p: { id: string }) => p.id === two.id);
+    expect(merged.name).toBe("Kabir");
+    expect(merged.photoIds).toEqual(expect.arrayContaining([side, sideOfTwo]));
+    expect(await db.smartAlbum.count({ where: { id: again } })).toBe(0);
+  });
+
+  it("lets admins sort everything again, keeping names for albums made of mostly the same photos", async () => {
+    const before = (await owner.req("GET", `/trips/${tripId}/smart-albums`)).body;
+    const rohan = before.people.find((p: { name: string }) => p.name === "Rohan");
+    const solo = rohan.photoIds.find((id: string) => !before.people.some((p: { id: string; photoIds: string[] }) => p.id !== rohan.id && p.photoIds.includes(id)));
+    expect((await member.req("POST", `/trips/${tripId}/smart-albums/resort`)).status).toBe(403);
+    expect((await owner.req("POST", `/trips/${tripId}/smart-albums/resort`)).status).toBe(200);
+    let body = (await owner.req("GET", `/trips/${tripId}/smart-albums`)).body;
+    expect(body).toMatchObject({ enabled: true, people: [], scenes: [], unsure: [], scanned: [] });
+
+    // The browser looks at the photos again: Rohan's face (1) and a stranger who was never named (9).
+    const scan = (photoId: string, n: number) => member.req("POST", `/trips/${tripId}/smart-albums/scan`, { photoId, faces: [{ box, embedding: face(n) }] });
+    await scan(solo, 1);
+    body = (await owner.req("GET", `/trips/${tripId}/smart-albums`)).body;
+    expect(body.people[0].name).toBe("Rohan");
+    const other = await photo();
+    await scan(other, 9);
+    body = (await owner.req("GET", `/trips/${tripId}/smart-albums`)).body;
+    expect(body.people.find((p: { photoIds: string[] }) => p.photoIds.includes(other)).named).toBe(false);
+  });
+
   it("forgets deleted photos, and deletes all face data when turned off", async () => {
     const before = (await owner.req("GET", `/trips/${tripId}/smart-albums`)).body;
-    const stranger = before.people.find((p: { name: string }) => p.name === "Person 3");
+    const stranger = before.people.find((p: { named: boolean; photoIds: string[] }) => !p.named && p.photoIds.length === 1);
     await db.photo.delete({ where: { id: stranger.photoIds[0] } });
     expect((await owner.req("GET", `/trips/${tripId}/smart-albums`)).body.people.some((p: { id: string }) => p.id === stranger.id)).toBe(false);
     expect((await owner.req("PUT", `/trips/${tripId}/smart-albums/settings`, { enabled: false })).status).toBe(200);

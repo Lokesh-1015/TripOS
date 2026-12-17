@@ -17,8 +17,8 @@ function png(width: number, height = 80) {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-/** Who each width stands for: [people in it], or a scene for a photo with nobody in it. */
-const WHO: Record<number, number[] | string> = { 101: [1], 102: [1], 103: [2], 104: [1, 2], 105: 'food', 106: [1] };
+/** Who each width stands for: [people in it] (negative: seen from the side), or a scene for a photo with nobody in it. */
+const WHO: Record<number, number[] | string> = { 101: [1], 102: [1], 103: [2], 104: [1, 2], 105: 'food', 106: [1], 107: [-3] };
 
 async function stubModels(page: Page) {
   await page.addInitScript((who) => {
@@ -26,7 +26,7 @@ async function stubModels(page: Page) {
     (window as unknown as { __triposAnalyzePhoto: unknown }).__triposAnalyzePhoto = async (url: string) => {
       const bitmap = await createImageBitmap(await (await fetch(url, { credentials: 'include' })).blob());
       const what = who[bitmap.width];
-      return Array.isArray(what) ? { faces: what.map((p, i) => ({ box: [0.1 + i * 0.4, 0.2, 0.3, 0.4], embedding: face(p) })), scene: null } : { faces: [], scene: what ?? 'other' };
+      return Array.isArray(what) ? { faces: what.map((p, i) => ({ box: [0.1 + i * 0.4, 0.2, 0.3, 0.4], embedding: face(Math.abs(p)), side: p < 0 })), scene: null } : { faces: [], scene: what ?? 'other' };
     };
   }, WHO);
 }
@@ -113,6 +113,55 @@ test('photos sort into people and places, can be renamed and downloaded, and new
     const after = (await albums(p, tripId)).people.find((a: { id: string }) => a.id === before.id);
     expect(after.photoIds).toHaveLength(4);
     expect((await albums(p, tripId)).people).toHaveLength(2);
+  });
+
+  await test.step('a side view nobody matches waits under Not sure who, and faces and people can be put right', async () => {
+    await upload(p, [107]);
+    await expect.poll(async () => (await albums(p, tripId)).scanned.length, { timeout: 30_000 }).toBe(7);
+    let data = await albums(p, tripId);
+    expect(data.people).toHaveLength(2);
+    expect(data.unsure).toHaveLength(1);
+    await p.getByTestId('memories-mode-people').click();
+    await p.getByTestId('smart-album-unsure-card').click();
+    await p.getByTestId(`smart-unsure-face-${data.unsure[0].id}`).click();
+    const rohan = data.people.find((a: { name: string }) => a.name === 'Rohan');
+    await p.getByTestId(`smart-person-pick-${rohan.id}`).click();
+    await expect(p.getByTestId('smart-person-picker')).toHaveCount(0);
+    await expect(p.getByTestId('smart-albums-people')).toBeVisible();
+    await expect(p.getByTestId('smart-album-unsure-card')).toHaveCount(0);
+    data = await albums(p, tripId);
+    expect(data.unsure).toHaveLength(0);
+    expect(data.people.find((a: { id: string }) => a.id === rohan.id).photoIds).toHaveLength(5);
+
+    // "Not Rohan?" on one photo, then put the other person together with Rohan.
+    await p.getByTestId(`smart-album-open-${rohan.id}`).click();
+    const moved = data.people.find((a: { id: string }) => a.id === rohan.id).faces.at(-1).photoId;
+    await p.getByTestId(`smart-album-not-${moved}`).click();
+    await p.getByTestId('smart-person-pick-unsure').click();
+    await expect(p.getByTestId('smart-person-picker')).toHaveCount(0);
+    await expect(p.getByTestId(`smart-album-photo-${moved}`)).toHaveCount(0);
+    expect((await albums(p, tripId)).unsure).toHaveLength(1);
+    await p.getByTestId('smart-album-back').click();
+    const other = (await albums(p, tripId)).people.find((a: { id: string }) => a.id !== rohan.id);
+    await p.getByTestId(`smart-album-open-${other.id}`).click();
+    await p.getByTestId('smart-album-merge').click();
+    await p.getByTestId(`smart-person-pick-${rohan.id}`).click();
+    await expect(p.getByTestId('smart-album-title')).toContainText('Rohan');
+    data = await albums(p, tripId);
+    expect(data.people).toHaveLength(1);
+    await p.getByTestId('smart-album-back').click();
+  });
+
+  await test.step('an admin can sort everything again, and names come back', async () => {
+    await expect(member.page.getByTestId('smart-albums-resort')).toHaveCount(0);
+    await p.getByTestId('smart-albums-resort').click();
+    await p.getByTestId('confirm-accept-button').click();
+    await expect.poll(async () => (await albums(p, tripId)).scanned.length, { timeout: 30_000 }).toBe(7);
+    const data = await albums(p, tripId);
+    expect(data.people).toHaveLength(2);
+    expect(data.people.filter((a: { name: string }) => a.name === 'Rohan')).toHaveLength(1);
+    expect(data.unsure).toHaveLength(1);
+    await expect(p.locator('[data-testid^="smart-album-card-"]')).toHaveCount(2);
   });
 
   await test.step('turning it off removes the albums', async () => {

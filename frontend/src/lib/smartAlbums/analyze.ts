@@ -29,6 +29,8 @@ export interface FoundFace {
   /** x, y, width, height as fractions of the photo. */
   box: [number, number, number, number];
   embedding: number[];
+  /** Turned well to the side. The face model can't tell people apart reliably from a profile. */
+  side?: boolean;
 }
 export interface PhotoAnalysis {
   faces: FoundFace[];
@@ -212,6 +214,21 @@ async function pickScene(blob: Blob): Promise<SceneKey> {
   return bestScore >= MIN_SCENE ? best : "other";
 }
 
+/**
+ * How far a face is turned, from its landmarks: how far the nose sits from the middle of the eyes, measured in
+ * eye-widths. Front-on is about 0 and a three-quarter view about 0.35; past 0.45 SFace stops being reliable, so it counts as a side view.
+ */
+const SIDE_VIEW = 0.45;
+function isSideView(kps: [number, number][]) {
+  const [left, right, nose] = kps;
+  const eyes = Math.hypot(right[0] - left[0], right[1] - left[1]);
+  if (eyes < 1) return true;
+  const mid = [(left[0] + right[0]) / 2, (left[1] + right[1]) / 2];
+  // Along the line between the eyes, so a tilted head isn't mistaken for a turned one.
+  const along = ((nose[0] - mid[0]) * (right[0] - left[0]) + (nose[1] - mid[1]) * (right[1] - left[1])) / (eyes * eyes);
+  return Math.abs(along) > SIDE_VIEW;
+}
+
 /** What smart albums need from one photo: its faces, or, with nobody in it, its scene. */
 export async function analyzePhoto(url: string): Promise<PhotoAnalysis> {
   // Tests can stand in for the models, which are too big to download on every run.
@@ -226,7 +243,7 @@ export async function analyzePhoto(url: string): Promise<PhotoAnalysis> {
   try {
     const faces: FoundFace[] = [];
     for (const d of await detectFaces(img)) {
-      faces.push({ box: [d.box[0] / img.width, d.box[1] / img.height, d.box[2] / img.width, d.box[3] / img.height], embedding: await embed(img, d.kps) });
+      faces.push({ box: [d.box[0] / img.width, d.box[1] / img.height, d.box[2] / img.width, d.box[3] / img.height], embedding: await embed(img, d.kps), side: isSideView(d.kps) });
     }
     return { faces, scene: faces.length ? null : await pickScene(blob) };
   } finally {
