@@ -27,17 +27,32 @@ const EMBEDDING_SIZE = 128;
  */
 export const SAME_PERSON = 0.4;
 const TOP_K = 3;
+/**
+ * A face turned to the side is a weak likeness: with SFace, someone's profile can look more like a friend than
+ * like their own front-on photos. It only joins a person when it's clearly theirs, closer to them than to anyone
+ * else by a margin; otherwise it waits under "Not sure who" for someone to say, rather than starting a new person.
+ */
+export const SIDE_SAME_PERSON = 0.45;
+export const SIDE_MARGIN = 0.08;
+/** matchFaces' answers besides a person's index. */
+export const NEW_PERSON = -1;
+export const NOT_SURE = -2;
 
 const scanBody = z.object({
   photoId: z.string().min(1).max(100),
   faces: z.array(z.object({
     box: z.array(z.number().min(-0.5).max(1.5)).length(4),
     embedding: z.array(z.number().finite()).length(EMBEDDING_SIZE),
+    /** Turned well to the side, going by where the eyes and nose are. */
+    side: z.boolean().optional(),
   })).max(40),
   scene: z.enum(SCENE_KEYS).nullable().optional(),
 });
 const settingsBody = z.object({ enabled: z.boolean() });
 const renameBody = z.object({ name: z.string().trim().max(40).nullable() });
+const mergeBody = z.object({ into: z.string().min(1).max(100) });
+/** Where a face goes: a person's album, "new" for someone not yet in the albums, or null for "Not sure who". */
+const moveBody = z.object({ to: z.union([z.string().min(1).max(100), z.null()]) });
 
 const unit = (v: number[]) => {
   const n = Math.hypot(...v) || 1;
@@ -48,24 +63,34 @@ const cosine = (a: number[], b: number[]) => a.reduce((s, x, i) => s + x * b[i],
 /**
  * Matches the faces of one photo to the people already found. Each face goes to the person whose closest faces
  * it is most like, if that's alike enough; two faces in one photo are never the same person. Returns, for each
- * face, the index of the person it joins, or -1 for someone new.
+ * face, the index of the person it joins, NEW_PERSON for someone new, or NOT_SURE for a side view that isn't
+ * clearly anyone's.
  */
-export function matchFaces(faces: number[][], people: number[][][], threshold = SAME_PERSON): number[] {
+export function matchFaces(faces: number[][], people: number[][][], threshold = SAME_PERSON, side: boolean[] = []): number[] {
   const pairs: { face: number; person: number; score: number }[] = [];
   faces.forEach((f, fi) => {
     const face = unit(f);
-    people.forEach((members, pi) => {
+    const scores = people.map((members) => {
       const sims = members.map((m) => cosine(face, unit(m))).sort((a, b) => b - a).slice(0, TOP_K);
-      const score = sims.reduce((s, x) => s + x, 0) / Math.max(1, sims.length);
-      if (score >= threshold) pairs.push({ face: fi, person: pi, score });
+      return sims.reduce((s, x) => s + x, 0) / Math.max(1, sims.length);
     });
+    if (side[fi]) {
+      // Only its closest person, and only when nobody else comes near.
+      const order = scores.map((score, person) => ({ score, person })).sort((a, b) => b.score - a.score);
+      const [best, second] = order;
+      if (best && best.score >= Math.max(threshold, SIDE_SAME_PERSON) && best.score - (second?.score ?? -1) >= SIDE_MARGIN) pairs.push({ face: fi, ...best });
+      return;
+    }
+    scores.forEach((score, person) => { if (score >= threshold) pairs.push({ face: fi, person, score }); });
   });
   pairs.sort((a, b) => b.score - a.score);
-  const result = faces.map(() => -1);
+  const result = faces.map((_, i): number => (side[i] ? NOT_SURE : NEW_PERSON));
+  const placed = new Set<number>();
   const taken = new Set<number>();
   for (const p of pairs) {
-    if (result[p.face] !== -1 || taken.has(p.person)) continue;
+    if (placed.has(p.face) || taken.has(p.person)) continue;
     result[p.face] = p.person;
+    placed.add(p.face);
     taken.add(p.person);
   }
   return result;
@@ -89,15 +114,23 @@ export class SmartAlbumsController {
   @Get()
   async list(@Param("tripId") tripId: string) {
     const trip = await this.prisma.trip.findUniqueOrThrow({ where: { id: tripId }, select: { smartAlbums: true } });
-    if (!trip.smartAlbums) return { enabled: false, people: [], scenes: [], scanned: [] };
+    if (!trip.smartAlbums) return { enabled: false, people: [], scenes: [], unsure: [], scanned: [] };
     const [albums, faces, scans] = await Promise.all([
       this.prisma.smartAlbum.findMany({ where: { tripId }, orderBy: [{ number: "asc" }, { createdAt: "asc" }] }),
-      this.prisma.photoFace.findMany({ where: { tripId }, select: { photoId: true, albumId: true, box: true }, orderBy: { id: "asc" } }),
+      this.prisma.photoFace.findMany({ where: { tripId }, select: { id: true, photoId: true, albumId: true, box: true }, orderBy: { id: "asc" } }),
       this.prisma.photoScan.findMany({ where: { tripId }, select: { photoId: true, sceneAlbumId: true } }),
     ]);
     const photos = new Map<string, Set<string>>();
     const cover = new Map<string, { photoId: string; box: number[] }>();
+    const facesOf = new Map<string, { id: string; photoId: string; box: number[] }[]>();
+    const unsure: { id: string; photoId: string; box: number[] }[] = [];
     for (const f of faces) {
+      if (!f.albumId) {
+        unsure.push({ id: f.id, photoId: f.photoId, box: f.box });
+        continue;
+      }
+      if (!facesOf.has(f.albumId)) facesOf.set(f.albumId, []);
+      facesOf.get(f.albumId)!.push({ id: f.id, photoId: f.photoId, box: f.box });
       if (!photos.has(f.albumId)) photos.set(f.albumId, new Set());
       photos.get(f.albumId)!.add(f.photoId);
       // The biggest face makes the clearest cover.
@@ -113,7 +146,7 @@ export class SmartAlbumsController {
       .map((a) => {
         const ids = [...(photos.get(a.id) ?? [])];
         const label = a.kind === "person" ? `Person ${a.number}` : SCENE_NAMES[a.sceneKey as keyof typeof SCENE_NAMES] ?? "Other";
-        return { id: a.id, kind: a.kind, name: a.name || label, named: !!a.name, photoIds: ids, cover: cover.get(a.id) ?? (ids[0] ? { photoId: ids[0], box: null } : null) };
+        return { id: a.id, kind: a.kind, name: a.name || label, named: !!a.name, photoIds: ids, faces: facesOf.get(a.id) ?? [], cover: cover.get(a.id) ?? (ids[0] ? { photoId: ids[0], box: null } : null) };
       })
       // An album empties when its photos are deleted; it simply stops showing.
       .filter((a) => a.photoIds.length > 0);
@@ -122,6 +155,7 @@ export class SmartAlbumsController {
       enabled: true,
       people: shaped.filter((a) => a.kind === "person").sort(byCount),
       scenes: shaped.filter((a) => a.kind === "scene").sort(byCount),
+      unsure,
       scanned: scans.map((s) => s.photoId),
     };
   }
@@ -159,9 +193,13 @@ export class SmartAlbumsController {
       if (!photo) throw new NotFoundException({ message: "That photo is no longer in this trip" });
       if (photo.kind !== "photo") throw new ConflictException({ message: "Only photos go into smart albums" });
 
-      // Scanning again replaces what was found before.
-      await tx.photoFace.deleteMany({ where: { photoId: input.photoId } });
-      await tx.photoScan.deleteMany({ where: { photoId: input.photoId } });
+      // Two people with Memories open can both sort a new photo. The first answer stands, so faces someone has
+      // already moved by hand aren't replaced.
+      const done = await tx.photoScan.findUnique({ where: { photoId: input.photoId }, select: { sceneAlbumId: true } });
+      if (done) {
+        const faces = await tx.photoFace.findMany({ where: { photoId: input.photoId, albumId: { not: null } }, select: { albumId: true } });
+        return { albumIds: done.sceneAlbumId ? [done.sceneAlbumId] : faces.map((f) => f.albumId!) };
+      }
 
       let sceneAlbumId: string | null = null;
       const albumIds: string[] = [];
@@ -169,13 +207,13 @@ export class SmartAlbumsController {
         // A photo with anyone in it belongs with its people, never with a scene.
         const people = await tx.smartAlbum.findMany({ where: { tripId, kind: "person" }, select: { id: true, number: true, faces: { select: { embedding: true } } } });
         const known = people.filter((p) => p.faces.length);
-        const matched = matchFaces(input.faces.map((f) => f.embedding), known.map((p) => p.faces.map((f) => f.embedding)));
+        const matched = matchFaces(input.faces.map((f) => f.embedding), known.map((p) => p.faces.map((f) => f.embedding)), SAME_PERSON, input.faces.map((f) => !!f.side));
         let next = people.reduce((m, p) => Math.max(m, p.number), 0);
         for (const [i, face] of input.faces.entries()) {
-          let albumId = matched[i] >= 0 ? known[matched[i]].id : null;
-          if (!albumId) albumId = (await tx.smartAlbum.create({ data: { tripId, kind: "person", number: ++next } })).id;
+          let albumId: string | null = matched[i] >= 0 ? known[matched[i]].id : null;
+          if (matched[i] === NEW_PERSON) albumId = (await tx.smartAlbum.create({ data: { tripId, kind: "person", number: ++next } })).id;
           await tx.photoFace.create({ data: { tripId, photoId: input.photoId, albumId, box: face.box, embedding: unit(face.embedding) } });
-          albumIds.push(albumId);
+          if (albumId) albumIds.push(albumId);
         }
       } else {
         const sceneKey = input.scene ?? "other";
@@ -199,5 +237,51 @@ export class SmartAlbumsController {
       await tx.smartAlbum.update({ where: { id: albumId }, data: { name: name ? name : null } });
     });
     return { ok: true };
+  }
+
+  /** Two albums turned out to be one person: everything in this one moves to the other, which keeps its name if it has one. */
+  @HttpCode(200)
+  @Post(":albumId/merge")
+  async merge(@Param("tripId") tripId: string, @Param("albumId") albumId: string, @Actor() actor: TripActor, @CurrentUser() user: User, @Body() body: unknown) {
+    enforce(canContribute(actor));
+    const { into } = parse(mergeBody, body);
+    if (into === albumId) throw new ConflictException({ message: "Pick a different person to merge with" });
+    await this.writer.run(tripId, user.id, async ({ tx }) => {
+      await lockTrip(tx, tripId);
+      const [from, to] = await Promise.all([albumId, into].map((id) => tx.smartAlbum.findFirst({ where: { id, tripId, kind: "person" } })));
+      if (!from || !to) throw new NotFoundException({ message: "That person's album no longer exists" });
+      await tx.photoFace.updateMany({ where: { albumId: from.id }, data: { albumId: to.id } });
+      if (!to.name && from.name) await tx.smartAlbum.update({ where: { id: to.id }, data: { name: from.name } });
+      await tx.smartAlbum.delete({ where: { id: from.id } });
+    });
+    return { ok: true };
+  }
+
+  /** Puts one face with the right person, someone new, or back under "Not sure who". It also teaches later matches. */
+  @HttpCode(200)
+  @Post("faces/:faceId/move")
+  async moveFace(@Param("tripId") tripId: string, @Param("faceId") faceId: string, @Actor() actor: TripActor, @CurrentUser() user: User, @Body() body: unknown) {
+    enforce(canContribute(actor));
+    const { to } = parse(moveBody, body);
+    return this.writer.run(tripId, user.id, async ({ tx }) => {
+      await lockTrip(tx, tripId);
+      const face = await tx.photoFace.findFirst({ where: { id: faceId, tripId } });
+      if (!face) throw new NotFoundException({ message: "That face is no longer in this trip's albums" });
+      let albumId: string | null = null;
+      if (to === "new") {
+        const last = await tx.smartAlbum.aggregate({ where: { tripId, kind: "person" }, _max: { number: true } });
+        albumId = (await tx.smartAlbum.create({ data: { tripId, kind: "person", number: (last._max.number ?? 0) + 1 } })).id;
+      } else if (to) {
+        const album = await tx.smartAlbum.findFirst({ where: { id: to, tripId, kind: "person" }, select: { id: true } });
+        if (!album) throw new NotFoundException({ message: "That person's album no longer exists" });
+        albumId = album.id;
+      }
+      await tx.photoFace.update({ where: { id: face.id }, data: { albumId } });
+      // A person left with no photos goes away, so a wrong split can be emptied out.
+      if (face.albumId && face.albumId !== albumId && !(await tx.photoFace.count({ where: { albumId: face.albumId } }))) {
+        await tx.smartAlbum.delete({ where: { id: face.albumId } });
+      }
+      return { albumId };
+    });
   }
 }

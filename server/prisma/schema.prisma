@@ -902,8 +902,9 @@ model PhotoFace {
   trip      Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)
   photoId   String
   photo     Photo      @relation(fields: [photoId], references: [id], onDelete: Cascade)
-  albumId   String
-  album     SmartAlbum @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  /// The person it was matched to, or none for a side view that couldn't be told apart ("Not sure who").
+  albumId   String?
+  album     SmartAlbum? @relation(fields: [albumId], references: [id], onDelete: Cascade)
   /// Where the face is, as fractions of the photo's width and height: x, y, width, height.
   box       Float[]
   embedding Float[]

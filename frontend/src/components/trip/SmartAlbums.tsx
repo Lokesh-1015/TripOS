@@ -1,7 +1,7 @@
 // Smart albums in Memories: photos sorted by the people in them, and photos without people by scene.
 // The browser does the looking (see lib/smartAlbums/analyze.ts); the server keeps the albums for everyone on the trip.
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Download, Loader2, Pencil, ScanFace, Sparkles, Users } from "lucide-react";
+import { ArrowLeft, Combine, Download, HelpCircle, Loader2, Pencil, ScanFace, Sparkles, UserPlus, UserRoundX, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ConfirmDialog, EmptyState, Progress } from "@/components/common";
 import { apiErrorMessage } from "@/lib/api";
 import { useTripAccess } from "@/lib/access";
-import { useSmartAlbumActions, useSmartAlbums, type SmartAlbum } from "@/lib/smartAlbums/api";
+import { useSmartAlbumActions, useSmartAlbums, type SmartAlbum, type SmartFace } from "@/lib/smartAlbums/api";
 import type { Photo, Trip } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -50,19 +50,33 @@ export function useSmartAlbumScanner(trip: Trip) {
   const [progress, setProgress] = useState<{ done: number; total: number; failed: number } | null>(null);
   const running = useRef(false);
   const failed = useRef(new Set<string>());
-  const pending = data?.enabled && access.canContribute ? trip.photos.filter((p) => p.kind === "photo" && !data.scanned.includes(p.id) && !failed.current.has(p.id)) : [];
+  // Photos already queued here. Without this, a refresh mid-scan started a second pass over the same photo,
+  // and the rescan replaced faces someone might be sorting by hand.
+  const queued = useRef(new Set<string>());
+  const pending = data?.enabled && access.canContribute ? trip.photos.filter((p) => p.kind === "photo" && !data.scanned.includes(p.id) && !failed.current.has(p.id) && !queued.current.has(p.id)) : [];
   const key = pending.map((p) => p.id).join(",");
+  // A pass runs until it's through its photos or Memories closes; a change to the list mid-pass waits for the next.
+  const alive = useRef(true);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
   useEffect(() => {
     if (!pending.length || running.current) return;
     running.current = true;
-    let cancelled = false;
     void (async () => {
       const queue = [...pending];
+      for (const p of queue) queued.current.add(p.id);
       let done = 0, missed = 0;
       setProgress({ done, total: queue.length, failed: 0 });
       const { analyzePhoto } = await import("@/lib/smartAlbums/analyze");
-      for (const p of queue) {
-        if (cancelled) break;
+      for (const [i, p] of queue.entries()) {
+        if (!alive.current) {
+          // Leave the rest for the next pass.
+          for (const rest of queue.slice(i)) queued.current.delete(rest.id);
+          break;
+        }
         try {
           await scan(p.id, await analyzePhoto(p.url));
         } catch (e) {
@@ -75,19 +89,26 @@ export function useSmartAlbumScanner(trip: Trip) {
         if (done % 3 === 0 || done === queue.length) await refresh();
       }
       running.current = false;
-      if (!cancelled) setTimeout(() => setProgress(null), 1500);
+      if (alive.current) {
+        setTimeout(() => setProgress(null), 1500);
+        // Photos added during the pass get the next one.
+        setRound((r) => r + 1);
+      }
     })();
-    return () => { cancelled = true; running.current = false; };
-    // Starts again only when the set of unsorted photos changes.
+    // Starts again only when the set of unsorted photos changes, or a pass ends.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, round]);
   return progress;
 }
 
 /** A person's face, cut out of their clearest photo, for the album cover. */
 function Cover({ album, photo }: { album: SmartAlbum; photo?: Photo }) {
+  return <FaceCrop photo={photo} box={album.cover?.box ?? null} label={album.name} />;
+}
+
+/** A face cut out of a photo, with a little room around it; the whole photo when there's no face box. */
+function FaceCrop({ photo, box, label }: { photo?: Photo; box: number[] | null; label: string }) {
   if (!photo) return <span className="grid size-full place-items-center bg-muted text-ink-muted"><Users className="size-6" /></span>;
-  const box = album.cover?.box;
   if (!box) return <img src={photo.url} alt="" className="size-full object-cover" loading="lazy" />;
   // A little room around the face, kept inside the photo.
   const pad = 0.45;
@@ -98,7 +119,7 @@ function Cover({ album, photo }: { album: SmartAlbum; photo?: Photo }) {
       className="block size-full bg-muted bg-no-repeat"
       style={{ backgroundImage: `url("${photo.url}")`, backgroundSize: `${100 / w}% ${100 / h}%`, backgroundPosition: `${w >= 1 ? 0 : (x / (1 - w)) * 100}% ${h >= 1 ? 0 : (y / (1 - h)) * 100}%` }}
       role="img"
-      aria-label={album.name}
+      aria-label={label}
     />
   );
 }
@@ -156,11 +177,68 @@ function RenameDialog({ album, onClose, onSave }: { album: SmartAlbum; onClose: 
   );
 }
 
+/** "Who's this?": pick the person a face belongs to, or for a whole album, who it's the same person as. */
+function PersonPicker({ title, description, people, byId, onPick, onClose, allowNew, allowUnsure }: {
+  title: string;
+  description: string;
+  people: SmartAlbum[];
+  byId: Record<string, Photo>;
+  onPick: (to: string | null) => Promise<unknown>;
+  onClose: () => void;
+  allowNew?: boolean;
+  allowUnsure?: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const pick = (to: string | null) => {
+    setBusy(true);
+    void onPick(to).then(onClose, (e) => { toast.error(apiErrorMessage(e)); setBusy(false); });
+  };
+  const row = "flex min-h-14 w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-muted disabled:opacity-50";
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-sm" data-testid="smart-person-picker">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <div className="-mx-2 grid max-h-[55dvh] gap-0.5 overflow-y-auto">
+          {people.map((a) => (
+            <button key={a.id} disabled={busy} onClick={() => pick(a.id)} className={row} data-testid={`smart-person-pick-${a.id}`}>
+              <span className="size-11 shrink-0 overflow-hidden rounded-full bg-sage"><Cover album={a} photo={a.cover ? byId[a.cover.photoId] : undefined} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{a.name}</span>
+                <span className="num block text-xs text-ink-muted">{a.photoIds.length} photo{a.photoIds.length === 1 ? "" : "s"}</span>
+              </span>
+            </button>
+          ))}
+          {allowNew && (
+            <button disabled={busy} onClick={() => pick("new")} className={row} data-testid="smart-person-pick-new">
+              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-muted text-ink-muted"><UserPlus className="size-5" /></span>
+              <span className="text-sm font-semibold">Someone else</span>
+            </button>
+          )}
+          {allowUnsure && (
+            <button disabled={busy} onClick={() => pick(null)} className={row} data-testid="smart-person-pick-unsure">
+              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-muted text-ink-muted"><HelpCircle className="size-5" /></span>
+              <span className="text-sm font-semibold">Not sure</span>
+            </button>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const UNSURE = "unsure";
+
 /** The People or Places & things view: album covers, or one album's photos. */
 export function SmartAlbumsView({ trip, kind, onOpenPhoto, progress }: { trip: Trip; kind: "person" | "scene"; onOpenPhoto: (p: Photo) => void; progress: { done: number; total: number; failed: number } | null }) {
   const access = useTripAccess(trip);
   const { data, isPending } = useSmartAlbums(trip.id);
-  const { rename, setEnabled } = useSmartAlbumActions(trip.id);
+  const { rename, setEnabled, moveFace, merge } = useSmartAlbumActions(trip.id);
+  // Which face is being put with someone (from "Not sure who" or an album), or which album is being merged.
+  const [moving, setMoving] = useState<{ face: SmartFace; from?: SmartAlbum }>();
+  const [merging, setMerging] = useState<SmartAlbum>();
   const [openId, setOpenId] = useState<string>();
   const [renaming, setRenaming] = useState<SmartAlbum>();
   const [turningOff, setTurningOff] = useState(false);
@@ -168,6 +246,33 @@ export function SmartAlbumsView({ trip, kind, onOpenPhoto, progress }: { trip: T
   const byId = Object.fromEntries(trip.photos.map((p) => [p.id, p]));
   const albums = (kind === "person" ? data?.people : data?.scenes) ?? [];
   const open = albums.find((a) => a.id === openId);
+  const unsure = kind === "person" ? data?.unsure ?? [] : [];
+  const pickers = (
+    <>
+      {moving && (
+        <PersonPicker
+          title="Who's this?"
+          description="The photo moves to their album, and photos like it are matched to them from now on."
+          people={albums.filter((a) => a.id !== moving.from?.id)}
+          byId={byId}
+          allowNew
+          allowUnsure={!!moving.from}
+          onPick={(to) => moveFace(moving.face.id, to).then(() => toast.success(to === null ? "Moved to Not sure who" : "Moved"))}
+          onClose={() => setMoving(undefined)}
+        />
+      )}
+      {merging && (
+        <PersonPicker
+          title={`${merging.name} is the same person as…`}
+          description={`All of ${merging.name}'s photos join the person you pick, for everyone on the trip.`}
+          people={albums.filter((a) => a.id !== merging.id)}
+          byId={byId}
+          onPick={(into) => merge(merging.id, into!).then(() => { setOpenId(into!); toast.success("Albums merged"); })}
+          onClose={() => setMerging(undefined)}
+        />
+      )}
+    </>
+  );
   const photosOf = (a: SmartAlbum) => a.photoIds.map((id) => byId[id]).filter((p): p is Photo => !!p);
   const download = (a: SmartAlbum) => {
     setDownloading(a.id);
@@ -184,24 +289,57 @@ export function SmartAlbumsView({ trip, kind, onOpenPhoto, progress }: { trip: T
     </div>
   );
 
+  if (openId === UNSURE && unsure.length) {
+    return (
+      <div className="grid grid-cols-1 gap-4" data-testid="smart-album-unsure">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="ghost" size="sm" className="min-h-11 rounded-xl" onClick={() => setOpenId(undefined)} data-testid="smart-album-back"><ArrowLeft className="size-4" /> People</Button>
+          <h3 className="min-w-0 flex-1 truncate text-lg font-semibold">Not sure who <span className="num text-sm font-normal text-ink-muted">{unsure.length}</span></h3>
+        </div>
+        <p className="text-sm text-ink-muted">These faces are turned to the side, which makes them hard to tell apart. {access.canContribute ? "Tap one to say who it is." : ""}</p>
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
+          {unsure.map((f) => (
+            <button key={f.id} onClick={() => (access.canContribute ? setMoving({ face: f }) : byId[f.photoId] && onOpenPhoto(byId[f.photoId]))} className="aspect-square overflow-hidden rounded-xl bg-muted" aria-label="Who's this?" data-testid={`smart-unsure-face-${f.id}`}>
+              <FaceCrop photo={byId[f.photoId]} box={f.box} label="Unknown face" />
+            </button>
+          ))}
+        </div>
+        {pickers}
+      </div>
+    );
+  }
+
   if (open) {
     const photos = photosOf(open);
+    const faceIn = (photoId: string) => open.faces.find((f) => f.photoId === photoId);
     return (
       <div className="grid grid-cols-1 gap-4" data-testid={`smart-album-${open.id}`}>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="ghost" size="sm" className="min-h-11 rounded-xl" onClick={() => setOpenId(undefined)} data-testid="smart-album-back"><ArrowLeft className="size-4" /> {kind === "person" ? "People" : "Places & things"}</Button>
           <h3 className="min-w-0 flex-1 truncate text-lg font-semibold" data-testid="smart-album-title">{open.name} <span className="num text-sm font-normal text-ink-muted">{photos.length}</span></h3>
           {access.canContribute && <Button variant="outline" size="sm" className="rounded-xl" onClick={() => setRenaming(open)} data-testid="smart-album-rename"><Pencil className="size-3.5" /> Rename</Button>}
+          {access.canContribute && kind === "person" && albums.length > 1 && <Button variant="outline" size="sm" className="rounded-xl" onClick={() => setMerging(open)} data-testid="smart-album-merge"><Combine className="size-3.5" /> Same as…</Button>}
           <Button variant="outline" size="sm" className="rounded-xl" disabled={downloading === open.id} onClick={() => download(open)} data-testid="smart-album-download">{downloading === open.id ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />} Download</Button>
         </div>
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
-          {photos.map((p) => (
-            <button key={p.id} onClick={() => onOpenPhoto(p)} className="aspect-square overflow-hidden rounded-xl bg-muted" data-testid={`smart-album-photo-${p.id}`}>
-              <img src={p.url} alt={p.caption} className="size-full object-cover" loading="lazy" />
-            </button>
-          ))}
+          {photos.map((p) => {
+            const face = kind === "person" ? faceIn(p.id) : undefined;
+            return (
+              <div key={p.id} className="relative">
+                <button onClick={() => onOpenPhoto(p)} className="block aspect-square w-full overflow-hidden rounded-xl bg-muted" data-testid={`smart-album-photo-${p.id}`}>
+                  <img src={p.url} alt={p.caption} className="size-full object-cover" loading="lazy" />
+                </button>
+                {face && access.canContribute && (
+                  <button onClick={() => setMoving({ face, from: open })} className="absolute right-1 top-1 grid size-9 place-items-center rounded-full bg-black/45 text-white backdrop-blur hover:bg-black/60" aria-label={`Not ${open.name}?`} title={`Not ${open.name}?`} data-testid={`smart-album-not-${p.id}`}>
+                    <UserRoundX className="size-4" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
         {renaming && <RenameDialog album={renaming} onClose={() => setRenaming(undefined)} onSave={(name) => rename(renaming.id, name)} />}
+        {pickers}
       </div>
     );
   }
@@ -209,7 +347,7 @@ export function SmartAlbumsView({ trip, kind, onOpenPhoto, progress }: { trip: T
   return (
     <div className="grid grid-cols-1 gap-4" data-testid={`smart-albums-${kind === "person" ? "people" : "places"}`}>
       {status}
-      {isPending ? null : albums.length === 0 ? (
+      {isPending ? null : albums.length === 0 && unsure.length === 0 ? (
         <EmptyState
           icon={kind === "person" ? ScanFace : Sparkles}
           title={progress ? "Sorting your photos…" : kind === "person" ? "No people found yet" : "Nothing here yet"}
@@ -236,6 +374,15 @@ export function SmartAlbumsView({ trip, kind, onOpenPhoto, progress }: { trip: T
               </div>
             );
           })}
+          {unsure.length > 0 && (
+            <button onClick={() => setOpenId(UNSURE)} className="overflow-hidden rounded-2xl border border-dashed border-line bg-card text-left" data-testid="smart-album-unsure-card">
+              <span className="grid aspect-square place-items-center bg-muted text-ink-muted"><HelpCircle className="size-8" /></span>
+              <span className="block px-3 pb-3 pt-2.5">
+                <span className="block truncate text-sm font-semibold">Not sure who</span>
+                <span className="num block text-xs text-ink-muted">{unsure.length} face{unsure.length === 1 ? "" : "s"}</span>
+              </span>
+            </button>
+          )}
         </div>
       )}
       {access.canAdmin && (
@@ -244,6 +391,7 @@ export function SmartAlbumsView({ trip, kind, onOpenPhoto, progress }: { trip: T
         </p>
       )}
       {renaming && <RenameDialog album={renaming} onClose={() => setRenaming(undefined)} onSave={(name) => rename(renaming.id, name)} />}
+      {pickers}
       <ConfirmDialog
         open={turningOff}
         onOpenChange={setTurningOff}
