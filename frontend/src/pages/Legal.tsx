@@ -62,6 +62,9 @@ export function Privacy() {
       <Section title="Photos">
         <p>Phones can record where a photo was taken. We remove this and other hidden details from JPG, PNG and WebP images. <b>Videos and other files keep whatever details they contain</b>, so bear that in mind before sharing them.</p>
       </Section>
+      <Section title="Smart albums">
+        <p>A trip's admin can turn on smart albums, which sort the trip's photos by the people in them and by scene. They're off until someone turns them on. The photos are looked at on each member's own device, with free open models (YuNet, SFace and SigLIP) downloaded from Hugging Face; the photos aren't sent anywhere for this. What we store is a set of 128 numbers for each face, which can only be compared with other faces in the same trip, along with where the face is in the photo. Only members of that trip can see the albums. Deleting a photo deletes its face data, and turning smart albums off deletes all the face data for that trip.</p>
+      </Section>
       <Section title="Services we use">
         <p>We use these services to run TripOS:</p>
         <ul className="list-disc space-y-1 pl-5">

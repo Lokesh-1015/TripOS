@@ -191,59 +191,59 @@ enum ReportStatus {
 /// UI: Person + Settings. A null passwordHash is a placeholder created by an email invite;
 /// signing up with that email claims the row, so every trip reference stays valid.
 model User {
-  id                String   @id @default(cuid())
-  liveLocations     LiveLocation[]
-  remindersSent     ReminderSent[]
+  id                    String             @id @default(cuid())
+  liveLocations         LiveLocation[]
+  remindersSent         ReminderSent[]
   /// The latest "What's new" this person has seen, so it shows once, on any device.
-  seenReleaseNotes  String?
-  email             String   @unique
-  name              String
-  avatar            String   @default("")
-  passwordHash      String?
+  seenReleaseNotes      String?
+  email                 String             @unique
+  name                  String
+  avatar                String             @default("")
+  passwordHash          String?
   /// Google's permanent id for this person, once they've signed in with Google. Addresses can change; this can't.
-  googleSub         String?  @unique
+  googleSub             String?            @unique
   /// New accounts have to confirm their address before using the app. Older ones just see a reminder.
-  mustConfirmEmail  Boolean  @default(false)
+  mustConfirmEmail      Boolean            @default(false)
   /// Set by clicking an emailed link or resetting a password: both prove the person owns this address.
-  emailVerifiedAt   DateTime? @db.Timestamptz(6)
+  emailVerifiedAt       DateTime?          @db.Timestamptz(6)
   /// A new address waiting for its owner to click the link. The current one keeps working until then.
-  pendingEmail      String?
+  pendingEmail          String?
   /// When this person confirmed they're 18 or over and accepted the terms. Older accounts are asked once.
-  termsAcceptedAt   DateTime? @db.Timestamptz(6)
+  termsAcceptedAt       DateTime?          @db.Timestamptz(6)
   /// Set when an account is deleted. The nameless row stays, as other people's expenses and chat refer to it.
-  deletedAt         DateTime? @db.Timestamptz(6)
-  onboarded         Boolean  @default(false)
-  bio               String   @default("")
-  currency          String   @default("INR")
-  travelStyles      String[]
-  notify            Json
-  privacy           Json
-  savedDestinations String[]
+  deletedAt             DateTime?          @db.Timestamptz(6)
+  onboarded             Boolean            @default(false)
+  bio                   String             @default("")
+  currency              String             @default("INR")
+  travelStyles          String[]
+  notify                Json
+  privacy               Json
+  savedDestinations     String[]
   /// Unique and lowercase, so case doesn't matter. Every account gets one at signup and can change it every 30 days.
-  username              String   @unique
+  username              String             @unique
   /// When the username last changed. A database trigger sets it and enforces the 30 days.
-  usernameChangedAt     DateTime? @db.Timestamptz(6)
-  coverPhoto            String   @default("")
-  location              String   @default("")
-  profileVisibility     ProfileVisibility @default(private)
+  usernameChangedAt     DateTime?          @db.Timestamptz(6)
+  coverPhoto            String             @default("")
+  location              String             @default("")
+  profileVisibility     ProfileVisibility  @default(private)
   friendRequestsFrom    FriendRequestsFrom @default(everyone)
-  interests             String[] @default([])
-  favouriteDestinations String[] @default([])
-  placesVisited         String[] @default([])
+  interests             String[]           @default([])
+  favouriteDestinations String[]           @default([])
+  placesVisited         String[]           @default([])
   /// Set by a moderator. They can't sign in, and can't be found, until it's lifted.
-  suspendedAt           DateTime? @db.Timestamptz(6)
-  createdAt         DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt         DateTime @updatedAt @db.Timestamptz(6)
+  suspendedAt           DateTime?          @db.Timestamptz(6)
+  createdAt             DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime           @updatedAt @db.Timestamptz(6)
 
-  sessions      Session[]
-  resetTokens   PasswordResetToken[]
-  verifyTokens  EmailVerificationToken[]
-  memberships   TripMember[]
-  notifications Notification[]
-  friendshipsLow  Friendship[] @relation("FriendshipLow")
-  friendshipsHigh Friendship[] @relation("FriendshipHigh")
-  blocksMade      Block[]      @relation("BlockMade")
-  blocksReceived  Block[]      @relation("BlockReceived")
+  sessions        Session[]
+  resetTokens     PasswordResetToken[]
+  verifyTokens    EmailVerificationToken[]
+  memberships     TripMember[]
+  notifications   Notification[]
+  friendshipsLow  Friendship[]             @relation("FriendshipLow")
+  friendshipsHigh Friendship[]             @relation("FriendshipHigh")
+  blocksMade      Block[]                  @relation("BlockMade")
+  blocksReceived  Block[]                  @relation("BlockReceived")
   posts           Post[]
   postLikes       PostLike[]
   postComments    PostComment[]
@@ -355,13 +355,13 @@ model PostComment {
 
 /// A member or viewer asking an admin to let them leave. Admins leave directly, or hand over first.
 model TripLeaveRequest {
-  id           String             @id @default(cuid())
-  tripId       String
-  trip         Trip               @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  userId       String
-  status       LeaveRequestStatus @default(pending)
-  createdAt    DateTime           @default(now()) @db.Timestamptz(6)
-  respondedAt  DateTime?          @db.Timestamptz(6)
+  id            String             @id @default(cuid())
+  tripId        String
+  trip          Trip               @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  userId        String
+  status        LeaveRequestStatus @default(pending)
+  createdAt     DateTime           @default(now()) @db.Timestamptz(6)
+  respondedAt   DateTime?          @db.Timestamptz(6)
   respondedById String?
 
   @@index([tripId, status])
@@ -423,54 +423,59 @@ model EmailVerificationToken {
 }
 
 model Trip {
-  liveLocations LiveLocation[]
-  id                   String   @id
+  liveLocations        LiveLocation[]
+  id                   String         @id
   name                 String
   destination          String
-  description          String   @default("")
-  cover                String   @default("")
-  startDate            DateTime @db.Date
-  endDate              DateTime @db.Date
-  flexibleDates        Boolean  @default(false)
-  currency             String   @default("INR")
-  budgetMinor          Int      @default(0)
-  perPersonBudgetMinor Int      @default(0)
-  archived             Boolean  @default(false)
+  description          String         @default("")
+  cover                String         @default("")
+  startDate            DateTime       @db.Date
+  endDate              DateTime       @db.Date
+  flexibleDates        Boolean        @default(false)
+  currency             String         @default("INR")
+  budgetMinor          Int            @default(0)
+  perPersonBudgetMinor Int            @default(0)
+  archived             Boolean        @default(false)
   /// Only "public" trips can appear in Explore. Existing and copied trips stay private.
   visibility           TripVisibility @default(private)
   /// The most people who can join, including the host. Null means no limit.
   maxParticipants      Int?
-  category             String   @default("")
-  travelStyle          String   @default("")
+  category             String         @default("")
+  travelStyle          String         @default("")
   /// What a public trip chooses to show. Nothing else on a trip ever reaches its public page.
-  showBudget           Boolean  @default(false)
-  showPlan             Boolean  @default(false)
+  showBudget           Boolean        @default(false)
+  showPlan             Boolean        @default(false)
+  /// Smart albums (people and places in Memories). Off until a trip admin turns it on, as it stores face data.
+  smartAlbums          Boolean        @default(false)
   highlights           String[]
   /// Stable secret behind the "anyone with the link" invite URL the UI always displays.
-  joinCode             String   @unique
-  version              Int      @default(1)
+  joinCode             String         @unique
+  version              Int            @default(1)
   createdById          String
-  createdAt            DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt            DateTime @updatedAt @db.Timestamptz(6)
+  createdAt            DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime       @updatedAt @db.Timestamptz(6)
 
-  members       TripMember[]
-  activities    Activity[]
-  expenses      Expense[]
-  settlements   Settlement[]
-  ledger        LedgerEntry[]
-  tasks         Task[]
-  packing       PackingItem[]
-  documents     TripDocument[]
-  places        Place[]
-  polls         Poll[]
-  messages      Message[]
-  photos        Photo[]
-  events        TripEvent[]
-  notifications Notification[]
-  files         StoredFile[]
-  joinRequests  JoinRequest[]
-  leaveRequests TripLeaveRequest[]
-  posts         Post[]
+  members         TripMember[]
+  activities      Activity[]
+  expenses        Expense[]
+  settlements     Settlement[]
+  ledger          LedgerEntry[]
+  tasks           Task[]
+  packing         PackingItem[]
+  documents       TripDocument[]
+  places          Place[]
+  polls           Poll[]
+  messages        Message[]
+  photos          Photo[]
+  smartAlbumsList SmartAlbum[]
+  photoFaces      PhotoFace[]
+  photoScans      PhotoScan[]
+  events          TripEvent[]
+  notifications   Notification[]
+  files           StoredFile[]
+  joinRequests    JoinRequest[]
+  leaveRequests   TripLeaveRequest[]
+  posts           Post[]
 
   @@index([visibility, archived, startDate])
   @@map("trips")
@@ -494,26 +499,26 @@ model TripMember {
 }
 
 model Activity {
-  id          String   @id
+  id          String       @id
   tripId      String
-  trip        Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  trip        Trip         @relation(fields: [tripId], references: [id], onDelete: Cascade)
   day         Int
-  position    Int      @default(0)
+  position    Int          @default(0)
   type        ActivityType @default(activity)
   title       String
   start       String
   end         String
-  location    String   @default("")
+  location    String       @default("")
   /// The saved map place this happens at, which gives Trip Replay its route.
   placeId     String?
-  place       Place?   @relation(fields: [placeId], references: [id], onDelete: SetNull)
-  description String   @default("")
-  costMinor   Int      @default(0)
-  notes       String   @default("")
+  place       Place?       @relation(fields: [placeId], references: [id], onDelete: SetNull)
+  description String       @default("")
+  costMinor   Int          @default(0)
+  notes       String       @default("")
   assignees   String[]
-  version     Int      @default(1)
-  createdAt   DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+  version     Int          @default(1)
+  createdAt   DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @db.Timestamptz(6)
 
   comments    ActivityComment[]
   attachments ActivityAttachment[]
@@ -548,25 +553,25 @@ model ActivityAttachment {
 }
 
 model Expense {
-  id          String          @id
-  tripId      String
-  trip        Trip            @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  title       String
+  id                  String          @id
+  tripId              String
+  trip                Trip            @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  title               String
   /// Always in the trip's currency, so every balance is in one currency.
-  amountMinor Int
+  amountMinor         Int
   /// What was actually paid, when that was in another currency. fxRate is the rate to the trip's currency.
   originalAmountMinor Int?
   originalCurrency    String?
   fxRate              Float?
-  category    ExpenseCategory
-  paidBy      String
-  date        DateTime        @db.Date
-  splitType   SplitType
-  notes       String          @default("")
-  createdById String
-  version     Int             @default(1)
-  createdAt   DateTime        @default(now()) @db.Timestamptz(6)
-  updatedAt   DateTime        @updatedAt @db.Timestamptz(6)
+  category            ExpenseCategory
+  paidBy              String
+  date                DateTime        @db.Date
+  splitType           SplitType
+  notes               String          @default("")
+  createdById         String
+  version             Int             @default(1)
+  createdAt           DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime        @updatedAt @db.Timestamptz(6)
 
   shares ExpenseShare[]
 
@@ -585,17 +590,17 @@ model ExpenseShare {
 }
 
 model Settlement {
-  id          String   @id
-  tripId      String
-  trip        Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  from        String
-  to          String
-  amountMinor Int
+  id           String   @id
+  tripId       String
+  trip         Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  from         String
+  to           String
+  amountMinor  Int
   /// Rounding correction from a currency conversion, not a payment anyone made.
-  isAdjustment Boolean @default(false)
-  date        DateTime @db.Date
-  createdById String
-  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  isAdjustment Boolean  @default(false)
+  date         DateTime @db.Date
+  createdById  String
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
 
   @@index([tripId])
   @@map("settlements")
@@ -618,19 +623,19 @@ model LedgerEntry {
 }
 
 model Task {
-  id          String   @id
+  id          String     @id
   tripId      String
-  trip        Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  trip        Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)
   title       String
-  description String   @default("")
+  description String     @default("")
   assignee    String
-  due         DateTime @db.Date
-  priority    Priority @default(medium)
+  due         DateTime   @db.Date
+  priority    Priority   @default(medium)
   status      TaskStatus @default(todo)
-  done        Boolean  @default(false)
-  version     Int      @default(1)
-  createdAt   DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+  done        Boolean    @default(false)
+  version     Int        @default(1)
+  createdAt   DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime   @updatedAt @db.Timestamptz(6)
 
   @@index([tripId])
   @@index([assignee, done])
@@ -657,23 +662,23 @@ model PackingItem {
 
 /// A private file is readable only by its uploader.
 model StoredFile {
-  id         String     @id @default(cuid())
-  tripId     String?
-  trip       Trip?      @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  uploadedBy String
-  fileName   String
-  mimeType   String
-  sizeBytes  Int
+  id            String     @id @default(cuid())
+  tripId        String?
+  trip          Trip?      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  uploadedBy    String
+  fileName      String
+  mimeType      String
+  sizeBytes     Int
   /// Where the contents are in object storage. Null means they're still in the database, as a FileBlob.
-  storageKey String?
+  storageKey    String?
   /// Hidden details such as GPS have been removed. Only applies to images we can rewrite.
-  metadataClean Boolean  @default(false)
+  metadataClean Boolean    @default(false)
   /// Set once a photo belongs to a travel post. Who can open it then follows the post's visibility.
-  postId     String?
+  postId        String?
   /// Avatars and trip covers appear on the public join page.
-  isPublic   Boolean    @default(false)
-  visibility Visibility @default(shared)
-  createdAt  DateTime   @default(now()) @db.Timestamptz(6)
+  isPublic      Boolean    @default(false)
+  visibility    Visibility @default(shared)
+  createdAt     DateTime   @default(now()) @db.Timestamptz(6)
 
   blob FileBlob?
 
@@ -717,21 +722,21 @@ model TripDocument {
 }
 
 model Place {
-  id        String    @id
-  tripId    String
-  trip      Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  name      String
-  type      PlaceType
+  id         String     @id
+  tripId     String
+  trip       Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  name       String
+  type       PlaceType
   /// Positions on the old illustrated map. No longer used: real places have lat and lng.
-  x         Float     @default(0)
-  y         Float     @default(0)
+  x          Float      @default(0)
+  y          Float      @default(0)
   /// Missing on places saved before maps were real, until someone places them.
-  lat       Float?
-  lng       Float?
-  address   String    @default("")
-  note      String    @default("")
-  version   Int       @default(1)
-  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+  lat        Float?
+  lng        Float?
+  address    String     @default("")
+  note       String     @default("")
+  version    Int        @default(1)
+  createdAt  DateTime   @default(now()) @db.Timestamptz(6)
   activities Activity[]
 
   @@index([tripId])
@@ -815,15 +820,15 @@ model Vote {
 }
 
 model Message {
-  id       String      @id
-  tripId   String
-  trip     Trip        @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  authorId String
-  text     String      @default("")
-  at       DateTime    @default(now()) @db.Timestamptz(6)
-  kind     MessageKind @default(text)
-  pollId   String?
-  placeId  String?
+  id           String      @id
+  tripId       String
+  trip         Trip        @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  authorId     String
+  text         String      @default("")
+  at           DateTime    @default(now()) @db.Timestamptz(6)
+  kind         MessageKind @default(text)
+  pollId       String?
+  placeId      String?
   /// A copy of the shared place, so the message still makes sense if the place is later deleted.
   placeName    String?
   placeAddress String?
@@ -831,33 +836,96 @@ model Message {
   placeLng     Float?
   /// A travel post shared into the chat. Each reader sees it only if they could see the post anyway.
   postId       String?
-  imageUrl String?
-  fileName String?
-  fileUrl  String?
-  pinned   Boolean     @default(false)
+  imageUrl     String?
+  fileName     String?
+  fileUrl      String?
+  pinned       Boolean     @default(false)
 
   @@index([tripId, at, id])
   @@map("messages")
 }
 
 model Photo {
-  id       String    @id
-  tripId   String
-  trip     Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  url      String
-  caption  String    @default("")
-  authorId String
-  day      Int       @default(0)
-  album    String    @default("Uploads")
-  kind     PhotoKind @default(photo)
+  id         String    @id
+  tripId     String
+  trip       Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  url        String
+  caption    String    @default("")
+  authorId   String
+  day        Int       @default(0)
+  album      String    @default("Uploads")
+  kind       PhotoKind @default(photo)
   /// Optional links to where and what this was. They're ignored if the place or activity is later removed.
   placeId    String?
   activityId String?
-  highlight  Boolean  @default(false)
-  at       DateTime  @default(now()) @db.Timestamptz(6)
+  highlight  Boolean   @default(false)
+  at         DateTime  @default(now()) @db.Timestamptz(6)
+
+  faces PhotoFace[]
+  scan  PhotoScan?
 
   @@index([tripId, day])
   @@map("photos")
+}
+
+enum SmartAlbumKind {
+  person
+  scene
+}
+
+/// A group of a trip's photos made by the smart-albums feature: one person, or one kind of scene (food, nature...).
+model SmartAlbum {
+  id        String         @id @default(cuid())
+  tripId    String
+  trip      Trip           @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  kind      SmartAlbumKind
+  /// The name someone gave it. Without one, people are "Person 1", "Person 2"... and scenes use their label.
+  name      String?
+  /// Scenes only: which label this album collects, e.g. "food".
+  sceneKey  String?
+  /// People only: the order they were found in, for the default names.
+  number    Int            @default(0)
+  createdAt DateTime       @default(now()) @db.Timestamptz(6)
+
+  faces PhotoFace[]
+  scans PhotoScan[]
+
+  @@unique([tripId, sceneKey])
+  @@index([tripId])
+  @@map("smart_albums")
+}
+
+/// One face found in one photo. The embedding is SFace's 128 numbers, worked out in the browser, never a picture.
+model PhotoFace {
+  id        String     @id @default(cuid())
+  tripId    String
+  trip      Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  photoId   String
+  photo     Photo      @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  albumId   String
+  album     SmartAlbum @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  /// Where the face is, as fractions of the photo's width and height: x, y, width, height.
+  box       Float[]
+  embedding Float[]
+
+  @@index([tripId])
+  @@index([photoId])
+  @@index([albumId])
+  @@map("photo_faces")
+}
+
+/// That a photo has been looked at, and for a photo without people, which scene album it went to.
+model PhotoScan {
+  photoId      String      @id
+  photo        Photo       @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  tripId       String
+  trip         Trip        @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  sceneAlbumId String?
+  sceneAlbum   SmartAlbum? @relation(fields: [sceneAlbumId], references: [id], onDelete: SetNull)
+  scannedAt    DateTime    @default(now()) @db.Timestamptz(6)
+
+  @@index([tripId])
+  @@map("photo_scans")
 }
 
 /// Append-only activity feed, written by the server so actors and text can't be forged.
