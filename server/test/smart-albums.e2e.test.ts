@@ -191,9 +191,29 @@ describe("smart albums", () => {
     expect(await db.smartAlbum.count({ where: { id: again } })).toBe(0);
   });
 
+  it("lets admins sort everything again, keeping names for albums made of mostly the same photos", async () => {
+    const before = (await owner.req("GET", `/trips/${tripId}/smart-albums`)).body;
+    const rohan = before.people.find((p: { name: string }) => p.name === "Rohan");
+    const solo = rohan.photoIds.find((id: string) => !before.people.some((p: { id: string; photoIds: string[] }) => p.id !== rohan.id && p.photoIds.includes(id)));
+    expect((await member.req("POST", `/trips/${tripId}/smart-albums/resort`)).status).toBe(403);
+    expect((await owner.req("POST", `/trips/${tripId}/smart-albums/resort`)).status).toBe(200);
+    let body = (await owner.req("GET", `/trips/${tripId}/smart-albums`)).body;
+    expect(body).toMatchObject({ enabled: true, people: [], scenes: [], unsure: [], scanned: [] });
+
+    // The browser looks at the photos again: Rohan's face (1) and a stranger who was never named (9).
+    const scan = (photoId: string, n: number) => member.req("POST", `/trips/${tripId}/smart-albums/scan`, { photoId, faces: [{ box, embedding: face(n) }] });
+    await scan(solo, 1);
+    body = (await owner.req("GET", `/trips/${tripId}/smart-albums`)).body;
+    expect(body.people[0].name).toBe("Rohan");
+    const other = await photo();
+    await scan(other, 9);
+    body = (await owner.req("GET", `/trips/${tripId}/smart-albums`)).body;
+    expect(body.people.find((p: { photoIds: string[] }) => p.photoIds.includes(other)).named).toBe(false);
+  });
+
   it("forgets deleted photos, and deletes all face data when turned off", async () => {
     const before = (await owner.req("GET", `/trips/${tripId}/smart-albums`)).body;
-    const stranger = before.people.find((p: { name: string }) => p.name === "Person 3");
+    const stranger = before.people.find((p: { named: boolean; photoIds: string[] }) => !p.named && p.photoIds.length === 1);
     await db.photo.delete({ where: { id: stranger.photoIds[0] } });
     expect((await owner.req("GET", `/trips/${tripId}/smart-albums`)).body.people.some((p: { id: string }) => p.id === stranger.id)).toBe(false);
     expect((await owner.req("PUT", `/trips/${tripId}/smart-albums/settings`, { enabled: false })).status).toBe(200);

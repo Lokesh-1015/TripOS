@@ -50,8 +50,7 @@ export function useSmartAlbumScanner(trip: Trip) {
   const [progress, setProgress] = useState<{ done: number; total: number; failed: number } | null>(null);
   const running = useRef(false);
   const failed = useRef(new Set<string>());
-  // Photos already queued here. Without this, a refresh mid-scan started a second pass over the same photo,
-  // and the rescan replaced faces someone might be sorting by hand.
+  // Photos waiting in the current pass, so a refresh mid-pass doesn't queue them twice.
   const queued = useRef(new Set<string>());
   const pending = data?.enabled && access.canContribute ? trip.photos.filter((p) => p.kind === "photo" && !data.scanned.includes(p.id) && !failed.current.has(p.id) && !queued.current.has(p.id)) : [];
   const key = pending.map((p) => p.id).join(",");
@@ -87,6 +86,8 @@ export function useSmartAlbumScanner(trip: Trip) {
         done++;
         setProgress({ done, total: queue.length, failed: missed });
         if (done % 3 === 0 || done === queue.length) await refresh();
+        // Handled: if an admin asks to sort again, it can be queued afresh.
+        queued.current.delete(p.id);
       }
       running.current = false;
       if (alive.current) {
@@ -235,7 +236,8 @@ const UNSURE = "unsure";
 export function SmartAlbumsView({ trip, kind, onOpenPhoto, progress }: { trip: Trip; kind: "person" | "scene"; onOpenPhoto: (p: Photo) => void; progress: { done: number; total: number; failed: number } | null }) {
   const access = useTripAccess(trip);
   const { data, isPending } = useSmartAlbums(trip.id);
-  const { rename, setEnabled, moveFace, merge } = useSmartAlbumActions(trip.id);
+  const { rename, setEnabled, moveFace, merge, resort } = useSmartAlbumActions(trip.id);
+  const [resorting, setResorting] = useState(false);
   // Which face is being put with someone (from "Not sure who" or an album), or which album is being merged.
   const [moving, setMoving] = useState<{ face: SmartFace; from?: SmartAlbum }>();
   const [merging, setMerging] = useState<SmartAlbum>();
@@ -387,11 +389,22 @@ export function SmartAlbumsView({ trip, kind, onOpenPhoto, progress }: { trip: T
       )}
       {access.canAdmin && (
         <p className="text-xs text-ink-muted">
-          Sorted on each person's own device; only face measurements are saved. <button className="font-medium text-forest underline" onClick={() => setTurningOff(true)} data-testid="smart-albums-disable">Turn off smart albums</button>
+          Sorted on each person's own device; only face measurements are saved.{" "}
+          <button className="font-medium text-forest underline" onClick={() => setResorting(true)} disabled={!!progress} data-testid="smart-albums-resort">Sort all photos again</button>
+          {" · "}
+          <button className="font-medium text-forest underline" onClick={() => setTurningOff(true)} data-testid="smart-albums-disable">Turn off smart albums</button>
         </p>
       )}
       {renaming && <RenameDialog album={renaming} onClose={() => setRenaming(undefined)} onSave={(name) => rename(renaming.id, name)} />}
       {pickers}
+      <ConfirmDialog
+        open={resorting}
+        onOpenChange={setResorting}
+        title="Sort all photos again?"
+        body="Every photo is looked at again with the latest sorting, starting on this device while Memories stays open. Names you gave come back when mostly the same photos end up together. Faces you moved or albums you merged by hand may need doing again."
+        confirmLabel="Sort again"
+        onConfirm={() => void resort().then(() => toast.success("Sorting all photos again"), (e) => toast.error(apiErrorMessage(e)))}
+      />
       <ConfirmDialog
         open={turningOff}
         onOpenChange={setTurningOff}

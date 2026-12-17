@@ -447,6 +447,9 @@ model Trip {
   showPlan             Boolean        @default(false)
   /// Smart albums (people and places in Memories). Off until a trip admin turns it on, as it stores face data.
   smartAlbums          Boolean        @default(false)
+  /// After an admin asks to sort again: the names people had, with their photos, so a new album made of mostly
+  /// the same photos gets its name back. [{ name, photoIds }]
+  smartAlbumNames      Json?
   highlights           String[]
   /// Stable secret behind the "anyone with the link" invite URL the UI always displays.
   joinCode             String         @unique

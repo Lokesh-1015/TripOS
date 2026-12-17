@@ -43,6 +43,8 @@ export function useSmartAlbumActions(tripId: string) {
     rename: (albumId: string, name: string | null) => apiPatch(`/trips/${tripId}/smart-albums/${albumId}`, { name }).then(refresh),
     /** to: a person's album id, "new" for someone not in the albums yet, or null for "Not sure who". */
     moveFace: (faceId: string, to: string | null) => apiPost<{ albumId: string | null }>(`/trips/${tripId}/smart-albums/faces/${faceId}/move`, { to }).then(async (r) => { await refresh(); return r; }),
+    /** Admins: forget the sorting and do it all again; names carry over where the same photos end up together. */
+    resort: () => apiPost(`/trips/${tripId}/smart-albums/resort`).then(refresh),
     merge: (albumId: string, into: string) => apiPost(`/trips/${tripId}/smart-albums/${albumId}/merge`, { into }).then(refresh),
     scan: (photoId: string, result: PhotoAnalysis) => apiPost(`/trips/${tripId}/smart-albums/scan`, { photoId, faces: result.faces, scene: result.scene }),
   };

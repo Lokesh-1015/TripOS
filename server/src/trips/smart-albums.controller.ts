@@ -5,7 +5,7 @@ import { Actor, enforce, RequiresTripRole, TripAccessGuard } from "../authz/trip
 import { canContribute, canEditTrip } from "../authz/trip-policies.js";
 import type { TripActor } from "../authz/trip-roles.js";
 import { parse } from "../common/validation.js";
-import type { Prisma, User } from "../generated/prisma/client.js";
+import { Prisma, type User } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { TripWriter } from "./trip-writer.service.js";
 
@@ -96,6 +96,35 @@ export function matchFaces(faces: number[][], people: number[][][], threshold = 
   return result;
 }
 
+type NameHint = { name: string; photoIds: string[] };
+
+/**
+ * After sorting again, gives a new person album the name of the old one it mostly matches: most of its photos
+ * were in that person's album before. A one-photo album only takes a name when that photo was in just one named
+ * album, so a group photo doesn't hand out the wrong name. A name already in use is never given twice.
+ */
+async function restoreNames(tx: Prisma.TransactionClient, tripId: string, albumIds: string[], hints: NameHint[]) {
+  if (!hints.length) return;
+  const albums = await tx.smartAlbum.findMany({ where: { tripId, kind: "person" }, select: { id: true, name: true, faces: { select: { photoId: true } } } });
+  const used = new Set(albums.map((a) => a.name).filter(Boolean));
+  for (const album of albums.filter((a) => !a.name && albumIds.includes(a.id))) {
+    const photos = new Set(album.faces.map((f) => f.photoId));
+    let best: { hint: NameHint; overlap: number } | undefined;
+    for (const hint of hints) {
+      if (used.has(hint.name)) continue;
+      const overlap = hint.photoIds.filter((id) => photos.has(id)).length;
+      if (overlap > (best?.overlap ?? 0)) best = { hint, overlap };
+    }
+    if (!best || best.overlap * 2 <= photos.size) continue;
+    if (photos.size === 1) {
+      const [only] = photos;
+      if (hints.filter((h) => h.photoIds.includes(only)).length !== 1) continue;
+    }
+    await tx.smartAlbum.update({ where: { id: album.id }, data: { name: best.hint.name } });
+    used.add(best.hint.name);
+  }
+}
+
 /** One scan at a time per trip, so two people organising at once can't each start the same new person. */
 async function lockTrip(tx: Prisma.TransactionClient, tripId: string) {
   await tx.$queryRaw`SELECT id FROM trips WHERE id = ${tripId} FOR UPDATE`;
@@ -168,7 +197,7 @@ export class SmartAlbumsController {
     await this.writer.run(tripId, user.id, async ({ tx, log }) => {
       const trip = await tx.trip.findUniqueOrThrow({ where: { id: tripId }, select: { smartAlbums: true } });
       if (trip.smartAlbums === enabled) return;
-      await tx.trip.update({ where: { id: tripId }, data: { smartAlbums: enabled } });
+      await tx.trip.update({ where: { id: tripId }, data: { smartAlbums: enabled, smartAlbumNames: Prisma.DbNull } });
       if (!enabled) {
         await tx.photoFace.deleteMany({ where: { tripId } });
         await tx.photoScan.deleteMany({ where: { tripId } });
@@ -187,7 +216,7 @@ export class SmartAlbumsController {
     const input = parse(scanBody, body);
     return this.writer.run(tripId, user.id, async ({ tx }) => {
       await lockTrip(tx, tripId);
-      const trip = await tx.trip.findUniqueOrThrow({ where: { id: tripId }, select: { smartAlbums: true } });
+      const trip = await tx.trip.findUniqueOrThrow({ where: { id: tripId }, select: { smartAlbums: true, smartAlbumNames: true } });
       if (!trip.smartAlbums) throw new ConflictException({ message: "Smart albums are turned off for this trip" });
       const photo = await tx.photo.findFirst({ where: { id: input.photoId, tripId }, select: { kind: true } });
       if (!photo) throw new NotFoundException({ message: "That photo is no longer in this trip" });
@@ -222,6 +251,7 @@ export class SmartAlbumsController {
         albumIds.push(album.id);
       }
       await tx.photoScan.create({ data: { photoId: input.photoId, tripId, sceneAlbumId } });
+      if (input.faces.length) await restoreNames(tx, tripId, albumIds, (trip.smartAlbumNames as NameHint[] | null) ?? []);
       return { albumIds };
     });
   }
@@ -283,5 +313,31 @@ export class SmartAlbumsController {
       }
       return { albumId };
     });
+  }
+
+  /**
+   * For admins: forget how the photos were sorted and sort them all again with the latest rules, e.g. after side
+   * views stopped starting new people. Names carry over to new albums made of mostly the same photos; faces moved
+   * by hand are sorted afresh. The photos are looked at again by whoever has Memories open next.
+   */
+  @HttpCode(200)
+  @Post("resort")
+  async resort(@Param("tripId") tripId: string, @Actor() actor: TripActor, @CurrentUser() user: User) {
+    enforce(canEditTrip(actor));
+    await this.writer.run(tripId, user.id, async ({ tx, log }) => {
+      await lockTrip(tx, tripId);
+      const trip = await tx.trip.findUniqueOrThrow({ where: { id: tripId }, select: { smartAlbums: true, smartAlbumNames: true } });
+      if (!trip.smartAlbums) throw new ConflictException({ message: "Smart albums are turned off for this trip" });
+      const named = await tx.smartAlbum.findMany({ where: { tripId, kind: "person", name: { not: null } }, select: { name: true, faces: { select: { photoId: true } } } });
+      const hints: NameHint[] = named.map((a) => ({ name: a.name!, photoIds: [...new Set(a.faces.map((f) => f.photoId))] })).filter((h) => h.photoIds.length);
+      // A name from an earlier re-sort that hasn't found its album yet is kept too.
+      for (const old of (trip.smartAlbumNames as NameHint[] | null) ?? []) if (!hints.some((h) => h.name === old.name)) hints.push(old);
+      await tx.photoFace.deleteMany({ where: { tripId } });
+      await tx.photoScan.deleteMany({ where: { tripId } });
+      await tx.smartAlbum.deleteMany({ where: { tripId } });
+      await tx.trip.update({ where: { id: tripId }, data: { smartAlbumNames: hints as unknown as Prisma.InputJsonValue } });
+      await log("started sorting the smart albums again", "memory");
+    });
+    return { ok: true };
   }
 }

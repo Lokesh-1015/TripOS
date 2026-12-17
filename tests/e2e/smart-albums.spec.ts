@@ -152,6 +152,18 @@ test('photos sort into people and places, can be renamed and downloaded, and new
     await p.getByTestId('smart-album-back').click();
   });
 
+  await test.step('an admin can sort everything again, and names come back', async () => {
+    await expect(member.page.getByTestId('smart-albums-resort')).toHaveCount(0);
+    await p.getByTestId('smart-albums-resort').click();
+    await p.getByTestId('confirm-accept-button').click();
+    await expect.poll(async () => (await albums(p, tripId)).scanned.length, { timeout: 30_000 }).toBe(7);
+    const data = await albums(p, tripId);
+    expect(data.people).toHaveLength(2);
+    expect(data.people.filter((a: { name: string }) => a.name === 'Rohan')).toHaveLength(1);
+    expect(data.unsure).toHaveLength(1);
+    await expect(p.locator('[data-testid^="smart-album-card-"]')).toHaveCount(2);
+  });
+
   await test.step('turning it off removes the albums', async () => {
     await p.getByTestId('memories-mode-people').click();
     await p.getByTestId('smart-albums-disable').click();
