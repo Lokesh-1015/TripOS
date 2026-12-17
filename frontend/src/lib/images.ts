@@ -16,9 +16,14 @@ export async function shrinkPhoto(file: File): Promise<File> {
     canvas.height = Math.round(bitmap.height * scale);
     canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close();
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", QUALITY));
-    if (!blob || blob.type !== "image/webp" || blob.size >= file.size) return file;
-    return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".webp", { type: "image/webp" });
+    const encode = (type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, QUALITY));
+    // Safari on iPhone can't make WebP (it hands back a PNG), so it gets a JPEG. Sending the full-size original
+    // instead overloaded the small server when several 48-megapixel photos arrived at once.
+    let blob = await encode("image/webp");
+    if (blob?.type !== "image/webp") blob = await encode("image/jpeg");
+    if (!blob || (blob.type !== "image/webp" && blob.type !== "image/jpeg") || blob.size >= file.size) return file;
+    const ext = blob.type === "image/webp" ? ".webp" : ".jpg";
+    return new File([blob], file.name.replace(/\.[^.]+$/, "") + ext, { type: blob.type });
   } catch {
     return file;
   }

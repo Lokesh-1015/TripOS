@@ -4,6 +4,7 @@ import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import cookieParser from "cookie-parser";
 import { AppModule } from "./app.module.js";
+import { uploadGate } from "./files/upload-gate.js";
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -12,6 +13,7 @@ async function bootstrap() {
   // Every route lives under /api: the frontend calls relative /api/* paths, proxied by Vite in dev.
   app.setGlobalPrefix("api");
   app.use(cookieParser());
+  app.use(uploadGate);
   // Requests arrive through proxies, and rate limits need the visitor's address rather than the proxy's.
   app.set("trust proxy", true);
   app.enableShutdownHooks();

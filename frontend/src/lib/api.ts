@@ -64,7 +64,26 @@ export interface UploadedFile {
 
 /** Uploads a file; the returned URL is what screens store and display. Public is for avatars and covers. */
 /** `photo` makes a smaller copy first. Leave it off for documents, where every detail may matter. */
-export async function uploadFile(file: File, options: { visibility: "public" | "shared" | "private" | "post"; tripId?: string; photo?: boolean }): Promise<UploadedFile> {
+/** Uploads take turns, three at a time, so choosing twenty photos doesn't send twenty big files to the server at once. */
+const MAX_UPLOADS_AT_ONCE = 3;
+let uploading = 0;
+const waiting: (() => void)[] = [];
+async function uploadSlot<T>(work: () => Promise<T>): Promise<T> {
+  if (uploading >= MAX_UPLOADS_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
+  uploading++;
+  try {
+    return await work();
+  } finally {
+    uploading--;
+    waiting.shift()?.();
+  }
+}
+
+export function uploadFile(file: File, options: { visibility: "public" | "shared" | "private" | "post"; tripId?: string; photo?: boolean }): Promise<UploadedFile> {
+  return uploadSlot(() => sendFile(file, options));
+}
+
+async function sendFile(file: File, options: { visibility: "public" | "shared" | "private" | "post"; tripId?: string; photo?: boolean }): Promise<UploadedFile> {
   const form = new FormData();
   form.append("visibility", options.visibility);
   if (options.tripId) form.append("tripId", options.tripId);

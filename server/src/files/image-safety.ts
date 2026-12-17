@@ -5,6 +5,19 @@ sharp.cache(false);
 sharp.concurrency(1);
 
 const MAX_SIDE = 4096;
+/** About 120 megapixels: bigger than any phone camera, and well short of what would exhaust the server's memory. */
+const MAX_INPUT_PIXELS = 120_000_000;
+
+/**
+ * Only one image is decoded at a time. Several large phone photos at once used to push the free server past its
+ * 512 MB and get it restarted; queued, each finishes in well under a second.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const run = queue.then(work, work);
+  queue = run.catch(() => undefined);
+  return run;
+}
 
 /** Images we can rewrite without their hidden details, such as the GPS position a phone records. */
 export const CLEANABLE_IMAGES = ["image/jpeg", "image/png", "image/webp"];
@@ -27,9 +40,11 @@ export function detectType(data: Buffer): string | null {
 }
 
 /** Rewrites an image without its metadata, keeping it the right way up. Throws if it isn't really an image. */
-export async function removeImageMetadata(data: Buffer, mimeType: string) {
-  const image = sharp(data).rotate().keepIccProfile().resize({ width: MAX_SIDE, height: MAX_SIDE, fit: "inside", withoutEnlargement: true });
-  if (mimeType === "image/png") return image.png().toBuffer();
-  if (mimeType === "image/webp") return image.webp({ quality: 88 }).toBuffer();
-  return image.jpeg({ quality: 88 }).toBuffer();
+export function removeImageMetadata(data: Buffer, mimeType: string) {
+  return oneAtATime(() => {
+    const image = sharp(data, { limitInputPixels: MAX_INPUT_PIXELS, sequentialRead: true }).rotate().keepIccProfile().resize({ width: MAX_SIDE, height: MAX_SIDE, fit: "inside", withoutEnlargement: true });
+    if (mimeType === "image/png") return image.png().toBuffer();
+    if (mimeType === "image/webp") return image.webp({ quality: 88 }).toBuffer();
+    return image.jpeg({ quality: 88 }).toBuffer();
+  });
 }
